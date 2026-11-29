@@ -6,6 +6,8 @@ and show the 6510's state, the I/O registers and disassembled memory.
   c64dump.py c64dump.bin dis 0801 40     disassemble 40 instructions at $0801
   c64dump.py c64dump.bin hex c000 100    hex dump of $100 bytes at $C000
   c64dump.py c64dump.bin find 20d5ff     addresses where the bytes occur
+  c64dump.py c64dump.bin trace           the last instructions (C64_PC_TRACE
+                                         builds)
   c64dump.py c64dump.bin cartram [df00 40]  disassemble the cartridge's RAM
                                          at $DF00 (EasyFlash), newer dumps
   c64dump.py c64dump.bin ram out.bin     the 64 KB of RAM as a raw file
@@ -114,6 +116,18 @@ def crash_record(path):
     return None
 
 
+def pc_trace(path):
+    """With a C64_PC_TRACE build: (frozen, [(pc, sp, a), ...] oldest first)."""
+    data = open(path, "rb").read()
+    offset = HEADER + RAM_SIZE + 1024 + 256 + 256
+    if data[offset:offset + 4] != b"PCTR":
+        return None
+    pos, frozen = data[offset + 4], data[offset + 5]
+    ring = struct.unpack_from("<256I", data, offset + 8)
+    entries = [ring[(pos + i) & 255] for i in range(256)]
+    return frozen, [(e >> 16, (e >> 8) & 0xFF, e & 0xFF) for e in entries if e]
+
+
 WHERE = ["emulating", "video hand-over", "frame pacing", "paused", "drive LOAD"]
 
 
@@ -184,6 +198,16 @@ def main():
             row = bytes(ram[(start + off + i) & 0xFFFF] for i in range(16))
             print("%04X  %s  %s" % ((start + off) & 0xFFFF, row.hex(" "),
                                     "".join(chr(c) if 32 <= c < 127 else "." for c in row)))
+    elif cmd == "trace":
+        trace = pc_trace(sys.argv[1])
+        if trace is None:
+            sys.exit("no PC trace in this dump (build with C64_PC_TRACE)")
+        frozen, entries = trace
+        print("trace %s, %d instructions, oldest first (SP, A before each):" %
+              ("frozen at its range" if frozen else "still running", len(entries)))
+        for pc, sp, a in entries:
+            line = disassemble(ram, pc, 1).strip()
+            print("SP %02X A %02X  %s" % (sp, a, line))
     elif cmd == "cartram":
         data = cart_ram(sys.argv[1])
         if data is None:

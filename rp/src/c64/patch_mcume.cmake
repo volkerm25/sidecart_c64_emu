@@ -150,6 +150,17 @@ mcume_replace(
     "\tuint32_t value = getvalue();\n\tuint16_t result = (value >> 1) | ((cpu.cpustatus & FLAG_CARRY) << 7);\n"
     "\tuint32_t value = getvalue();\n\tif ((cpu.ea & 0xF000) == 0xD000) putvalue(value); // 6510 RMW: writes the unchanged value first\n\tuint16_t result = (value >> 1) | ((cpu.cpustatus & FLAG_CARRY) << 7);\n")
 
+# Diagnosis (C64_PC_TRACE, off by default): the last 256 instructions,
+# until the first one in [C64_PC_TRACE_FROM, C64_PC_TRACE_TO) or the stack
+# pointer below C64_PC_TRACE_SP_BELOW, or at the first BRK with
+# C64_PC_TRACE_BRK (c64host.cpp).
+mcume_replace(
+    "void cpu_nmi();\n"
+    "void cpu_nmi();\n#if defined(C64_PC_TRACE_FROM)\nextern \"C\" volatile uint32_t c64trace_ring[256];\nextern \"C\" volatile uint8_t c64trace_pos;\nextern \"C\" volatile uint8_t c64trace_frozen;\n#endif\n")
+mcume_replace(
+    "\t\t\topcode = read6502(cpu.pc++);\n"
+    "#if defined(C64_PC_TRACE_FROM)\n\t\t\tif (!c64trace_frozen) {\n\t\t\t\tc64trace_ring[c64trace_pos++] = ((uint32_t)cpu.pc << 16) | ((uint32_t)cpu.sp << 8) | cpu.a;\n\t\t\t\tif ((cpu.pc >= C64_PC_TRACE_FROM && cpu.pc < C64_PC_TRACE_TO) || cpu.sp < C64_PC_TRACE_SP_BELOW) c64trace_frozen = 1;\n\t\t\t}\n#endif\n\t\t\topcode = read6502(cpu.pc++);\n#if defined(C64_PC_TRACE_FROM)\n\t\t\tif (C64_PC_TRACE_BRK && opcode == 0x00) c64trace_frozen = 1;\n#endif\n")
+
 # NMI: reading $DD0D clears the latched request; no printf.
 mcume_replace(
     "void cpu_nmi() {\n  cpu.nmiLine = 1;\n  printf(\"nmiLine=1\\n\");\n}\nvoid cpu_clearNmi() {\n\tcpu.nmi = 0;\n}"

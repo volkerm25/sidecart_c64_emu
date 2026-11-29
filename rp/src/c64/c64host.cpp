@@ -268,7 +268,20 @@ extern "C" void c64host_setPaused(bool paused) {
 //   67072 the RAM a reset keeps (.uninitialized_data, 256, the rest $FF):
 //         fatfs-sdk's crash record, where a HardFault on core 1 leaves its
 //         registers before the core locks up
+//   67328 with C64_PC_TRACE only: "PCTR", the next slot, frozen (1), one
+//         byte free, then 256 longs: PC << 16 | SP << 8 | A, oldest at the
+//         next slot
 #define DUMP_HEADER_SIZE 256
+
+#if defined(C64_PC_TRACE_FROM)
+// Filled by the patched cpu.cpp before each instruction until frozen.
+extern "C" volatile uint32_t c64trace_ring[256];
+extern "C" volatile uint8_t c64trace_pos;
+extern "C" volatile uint8_t c64trace_frozen;
+volatile uint32_t c64trace_ring[256];
+volatile uint8_t c64trace_pos;
+volatile uint8_t c64trace_frozen;
+#endif
 
 // The linker script's bounds of .uninitialized_data.
 extern "C" uint8_t __uninitialized_data_start__[];
@@ -336,6 +349,17 @@ extern "C" bool c64host_writeDump(const char *path) {
     memcpy(kept, __uninitialized_data_start__, keptSize);
     ok = ok && f_write(&file, kept, sizeof(kept), &written) == FR_OK &&
          written == sizeof(kept);
+#if defined(C64_PC_TRACE_FROM)
+    uint8_t traceHeader[8] = {'P', 'C', 'T', 'R', c64trace_pos,
+                              c64trace_frozen, 0, 0};
+    ok = ok &&
+         f_write(&file, traceHeader, sizeof(traceHeader), &written) == FR_OK &&
+         written == sizeof(traceHeader);
+    ok = ok &&
+         f_write(&file, (const void *)c64trace_ring, sizeof(c64trace_ring),
+                 &written) == FR_OK &&
+         written == sizeof(c64trace_ring);
+#endif
     ok = (f_close(&file) == FR_OK) && ok;
   }
   c64host_setPaused(false);

@@ -206,6 +206,29 @@ target_sources(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/c64/c64menu.c)
 # The emulator runs without Wi-Fi (see lwipopts.h and emul.c).
 add_compile_definitions(C64_NO_WIFI=1)
+# C64_PC_TRACE in the environment of build.sh: a diagnostic build that keeps
+# the C64's last 256 instructions in the state dump. It stops keeping them at
+# the first instruction in a range of addresses (C64_PC_TRACE=6E00-7000),
+# when the stack pointer drops below a value (C64_PC_TRACE=SP40), or at the
+# first BRK (C64_PC_TRACE=BRK), the usual first sign of a CPU running into
+# data.
+if(DEFINED ENV{C64_PC_TRACE} AND NOT "$ENV{C64_PC_TRACE}" STREQUAL "")
+    if("$ENV{C64_PC_TRACE}" MATCHES "^([0-9A-Fa-f]+)-([0-9A-Fa-f]+)$")
+        add_compile_definitions(C64_PC_TRACE_FROM=0x${CMAKE_MATCH_1}
+                                C64_PC_TRACE_TO=0x${CMAKE_MATCH_2}
+                                C64_PC_TRACE_SP_BELOW=0 C64_PC_TRACE_BRK=0)
+    elseif("$ENV{C64_PC_TRACE}" MATCHES "^SP([0-9A-Fa-f]+)$")
+        add_compile_definitions(C64_PC_TRACE_FROM=0x10000 C64_PC_TRACE_TO=0x10000
+                                C64_PC_TRACE_SP_BELOW=0x${CMAKE_MATCH_1}
+                                C64_PC_TRACE_BRK=0)
+    elseif("$ENV{C64_PC_TRACE}" STREQUAL "BRK")
+        add_compile_definitions(C64_PC_TRACE_FROM=0x10000 C64_PC_TRACE_TO=0x10000
+                                C64_PC_TRACE_SP_BELOW=0 C64_PC_TRACE_BRK=1)
+    else()
+        message(FATAL_ERROR "C64_PC_TRACE must look like 6E00-7000, SP40 or BRK")
+    endif()
+    message(STATUS "C64 PC trace until $ENV{C64_PC_TRACE}")
+endif()
 # C64_ROMS_IN_RAM=1 in the environment of build.sh serves the C64 ROMs from
 # RAM instead of flash: BASIC and KERNAL, 16 KB (see c64/c64roms.c).
 if(DEFINED ENV{C64_ROMS_IN_RAM} AND "$ENV{C64_ROMS_IN_RAM}" STREQUAL "1")
