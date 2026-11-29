@@ -45,9 +45,11 @@
 ; TOS, waits until the cartridge is back, and resets the ST, which boots
 ; into the setup menu.
 ;
-; Sound: the RP turns the SID into YM2149 registers once per C64 frame and
-; keeps them in the cartridge window (rp/src/c64/c64sid.h); a routine in the
-; VBL queue writes them into the YM2149 at every VBL.
+; Sound: the RP turns the SID into four sets of YM2149 registers per C64
+; frame, one per quarter, and keeps them in the cartridge window
+; (rp/src/c64/c64sid.h). A routine in the VBL queue copies the four sets,
+; writes the first into the YM2149 and starts MFP Timer A, whose interrupt
+; writes the other three about 5 ms apart and then stops the timer.
 
 	include inc/sidecart_layout.s
 	include inc/sidecart_macros.s
@@ -61,10 +63,13 @@ VIDEO_SCREEN_ADDR	equ APP_FREE_ADDR
 VIDEO_FRAME_ADDR	equ VIDEO_SCREEN_ADDR+VIDEO_SCREEN_SIZE
 VIDEO_PALETTE_ADDR	equ VIDEO_FRAME_ADDR+2
 VIDEO_STAMPS_ADDR	equ VIDEO_PALETTE_ADDR+32
-; YM2149 registers 0..11, one byte each; must match rp/src/c64/c64sid.h.
+; Four sets of YM2149 registers 0..11, one byte each; must match
+; rp/src/c64/c64sid.h.
+YM_SET_BYTES		equ 12
+YM_SETS			equ 4
 SOUND_YM_ADDR		equ VIDEO_STAMPS_ADDR+VIDEO_LINES*2
 ; Word: the disk menu's Q presses; must match rp/src/c64/c64menu.h.
-MENU_QUIT_ADDR		equ SOUND_YM_ADDR+12
+MENU_QUIT_ADDR		equ SOUND_YM_ADDR+YM_SET_BYTES*YM_SETS
 ; Word: the RP's boot number, never 0; must match rp/src/c64/c64menu.h.
 BOOT_ID_ADDR		equ MENU_QUIT_ADDR+2
 CA_MAGIC_VALUE		equ $abcdef42		; the cartridge header's first long
@@ -86,7 +91,8 @@ ST_QUIT			equ ST_VBL_SLOT+4		; word: MENU_QUIT_ADDR at the start
 ST_START		equ ST_QUIT+2			; long: FRCLOCK at the start
 ST_CONTERM		equ ST_START+4			; byte: TOS's conterm
 ST_BOOT_ID		equ ST_CONTERM+2		; word: BOOT_ID_ADDR at the start
-ST_IRQ			equ ST_BOOT_ID+2		; the handler's copy
+ST_OLD_TIMER_A		equ ST_BOOT_ID+2		; long: TOS's Timer A vector
+ST_IRQ			equ ST_OLD_TIMER_A+4		; the handler's copy
 ST_IRQ_VARS		equ ST_IRQ+(irq_vars-irq_start)
 ST_SCREEN_SPAN		equ ST_IRQ+(irq_end-irq_start)
 ST_CODE			equ ST_SCREEN_SPAN+VIDEO_SCREEN_SIZE+256
@@ -110,6 +116,17 @@ IKBD_DATA		equ $fffffc02
 MIDI_CTRL		equ $fffffc04
 MIDI_DATA		equ $fffffc06
 MFP_ISRB		equ $fffffa11
+MFP_IERA		equ $fffffa07
+MFP_IPRA		equ $fffffa0b
+MFP_ISRA		equ $fffffa0f
+MFP_IMRA		equ $fffffa13
+MFP_TACR		equ $fffffa19
+MFP_TADR		equ $fffffa1f
+TIMER_A_VECTOR		equ $134
+TIMER_A_BIT		equ 5			; in IERA, IPRA, ISRA, IMRA
+; Timer A: 2.4576 MHz / 200 / 61 = 201.4 Hz, a tick every 4.97 ms.
+TIMER_A_CTRL		equ 7			; delay mode, prescaler 200
+TIMER_A_DATA		equ 61
 CONTERM			equ $484			; bit 0 key click, bit 1 key repeat
 NVBLS			equ $454			; number of VBL queue slots
 VBLQUEUE		equ $456			; pointer to the VBL queue
@@ -214,6 +231,18 @@ userfw:
 	move.l	a0, ACIA_VECTOR.w
 	move.w	(sp)+, sr
 
+	; Timer A plays the sets after the first; the VBL routine starts it.
+	move.w	sr, -(sp)
+	move.w	#$2700, sr
+	clr.b	MFP_TACR.w
+	move.l	TIMER_A_VECTOR.w, ST_OLD_TIMER_A(a4)
+	lea	ym_timer(pc), a0
+	move.l	a0, TIMER_A_VECTOR.w
+	bclr	#TIMER_A_BIT, MFP_IPRA.w
+	bset	#TIMER_A_BIT, MFP_IERA.w
+	bset	#TIMER_A_BIT, MFP_IMRA.w
+	move.w	(sp)+, sr
+
 	; The YM2149 player goes into the first free VBL queue slot.
 	clr.l	ST_VBL_SLOT(a4)
 	move.w	NVBLS.w, d0
@@ -316,12 +345,13 @@ userfw:
 	move.l	d0, a0
 	clr.l	(a0)
 .no_vbl_slot:
-	bsr	ym_silence
 	move.w	sr, -(sp)
 	move.w	#$2700, sr
+	bsr	timer_a_off
 	move.l	ST_OLD_ACIA(a4), ACIA_VECTOR.w
 	move.b	ST_CONTERM(a4), CONTERM.w
 	move.w	(sp)+, sr
+	bsr	ym_silence
 	move.l	ST_SCREENS(a4), d0
 	bsr	set_screen
 	pea	ST_PALETTE_SAVE(a4)
@@ -348,12 +378,13 @@ rp_restarted:
 	move.l	d0, a0
 	clr.l	(a0)
 .no_vbl:
-	bsr	ym_silence
 	move.w	sr, -(sp)
 	move.w	#$2700, sr
+	bsr	timer_a_off
 	move.l	ST_OLD_ACIA(a4), ACIA_VECTOR.w
 	move.b	ST_CONTERM(a4), CONTERM.w
 	move.w	(sp)+, sr
+	bsr	ym_silence
 	moveq	#0, d7			; VBLs the cartridge has been back
 .wait_back:
 	bsr	wait_vbl
@@ -373,13 +404,53 @@ rp_restarted:
 	moveq	#0, d7
 	bra.s	.wait_back
 
-; VBL queue routine: YM2149 registers 0-10 from the cartridge window into
-; the chip. Register 7 keeps the chip's I/O port direction bits (6, 7);
-; registers 14 and 15 (floppy, printer) are not touched. Interrupts are off
-; while it selects and writes, since TOS's interrupt code selects registers
-; too (port A: floppy). TOS saves all registers around the queue.
+; VBL queue routine: copy the four sets of YM2149 registers from the
+; cartridge window (so all four come from one C64 frame), write the first
+; and start Timer A for the other three. TOS saves all registers around the
+; queue. Timer A is stopped and its pending interrupt dropped first, so its
+; interrupt cannot run while the sets are copied.
 ym_vbl:
+	clr.b	MFP_TACR.w
+	bclr	#TIMER_A_BIT, MFP_IPRA.w
 	lea	SOUND_YM_ADDR, a0
+	lea	ym_sets(pc), a1
+	moveq	#YM_SET_BYTES*YM_SETS/4-1, d0
+.copy:
+	move.l	(a0)+, (a1)+
+	dbra	d0, .copy
+	lea	ym_sets(pc), a0
+	bsr.s	ym_write
+	addq.l	#1, a0			; register 11 is not written
+	lea	ym_next(pc), a1
+	move.l	a0, (a1)+
+	move.w	#YM_SETS-1, (a1)	; ym_ticks
+	move.b	#TIMER_A_DATA, MFP_TADR.w	; stopped: loads the counter too
+	move.b	#TIMER_A_CTRL, MFP_TACR.w
+	rts
+
+; Timer A interrupt: the next set into the YM2149; after the last one, stop
+; the timer. TOS runs the MFP in software end-of-interrupt mode.
+ym_timer:
+	movem.l	d0-d3/a0-a2, -(sp)
+	lea	ym_next(pc), a2
+	move.l	(a2), a0
+	bsr.s	ym_write
+	addq.l	#1, a0
+	move.l	a0, (a2)+
+	subq.w	#1, (a2)		; ym_ticks
+	bne.s	.more
+	clr.b	MFP_TACR.w
+.more:
+	bclr	#TIMER_A_BIT, MFP_ISRA.w
+	movem.l	(sp)+, d0-d3/a0-a2
+	rte
+
+; YM2149 registers 0-10 from a0 into the chip; a0 ends on register 11.
+; Register 7 keeps the chip's I/O port direction bits (6, 7); registers 14
+; and 15 (floppy, printer) are not touched. Interrupts are off while it
+; selects and writes, since TOS's interrupt code selects registers too
+; (port A: floppy). Destroys d0-d3, a1.
+ym_write:
 	lea	YM_SELECT.w, a1
 	moveq	#0, d0
 	move.w	sr, d2
@@ -400,6 +471,25 @@ ym_vbl:
 	bne.s	.reg
 	move.w	d2, sr
 	rts
+
+; Interrupts off: stop Timer A and give its vector back to TOS.
+timer_a_off:
+	clr.b	MFP_TACR.w
+	bclr	#TIMER_A_BIT, MFP_IERA.w
+	bclr	#TIMER_A_BIT, MFP_IMRA.w
+	bclr	#TIMER_A_BIT, MFP_IPRA.w
+	bclr	#TIMER_A_BIT, MFP_ISRA.w
+	move.l	ST_OLD_TIMER_A(a4), TIMER_A_VECTOR.w
+	rts
+
+; The sets the VBL routine copied, and where Timer A goes on.
+	even
+ym_sets:
+	ds.b	YM_SET_BYTES*YM_SETS
+ym_next:
+	dc.l	0			; the next set to write
+ym_ticks:
+	dc.w	0			; sets still to write
 
 ; Silence the YM2149: tone and noise off, volumes 0. Destroys d0-d2, a1.
 ym_silence:

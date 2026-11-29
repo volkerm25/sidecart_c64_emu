@@ -212,6 +212,7 @@ static void core1Main(void) {
   while (true) {
     core1Where = C64HOST_WHERE_EMULATING;
     c64_Step();  // one raster line
+    c64sid_line();
     rasterLines = rasterLines + 1;
     if (pauseRequested) {
       core1Where = C64HOST_WHERE_PAUSED;

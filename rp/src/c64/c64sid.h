@@ -1,21 +1,27 @@
 /**
  * File: c64sid.h
  * Description: The SID as YM2149 registers: the C64 core's SID writes are
- * kept, and once per frame each voice's ADSR envelope, pitch and waveform
- * become YM tone, noise, mixer and volume settings, which the ST writes into
- * its YM2149 at every VBL.
+ * kept, and four times per frame (every 5 ms) each voice's ADSR envelope,
+ * pitch, waveform and filter become YM tone, noise, mixer and volume
+ * settings. The ST writes the first set into its YM2149 at the VBL and the
+ * other three from MFP Timer A, about 5 ms apart.
  * License: GPL v3
  *
  * Layout in the cartridge window (right after the video, c64video.h; mirrored
  * in target/atarist/src/userfw.s):
  *
- *   YM  12 B  YM2149 registers 0..11, register n at byte n (byte 0 is the
- *             high byte of the first word). The ST writes 0..10; in
- *             register 7 it keeps its own I/O port direction bits (6, 7).
+ *   YM  4 x 12 B  four sets of YM2149 registers 0..11, one per quarter of
+ *                 the frame, register n of set k at byte 12 * k + n (byte 0
+ *                 is the high byte of the first word). The ST writes 0..10;
+ *                 in register 7 it keeps its own I/O port direction bits
+ *                 (6, 7).
  *
- * What a YM2149 cannot do is left out: the filter, ring modulation, sync,
- * the pulse width, and the difference between triangle, sawtooth and pulse
- * (all square waves). Noise uses the YM's one noise generator.
+ * The YM2149 only plays square waves, so the waveform, the pulse width and
+ * the filter become volume: triangle and sawtooth are quieter than a pulse,
+ * a narrow pulse quieter than a wide one (pulse width modulation becomes a
+ * changing volume), and a filtered voice is as loud as the filter lets its
+ * fundamental through. Ring modulation and sync are left out. Noise uses the
+ * YM's one noise generator.
  */
 
 #ifndef C64SID_H
@@ -26,7 +32,9 @@
 #include "c64video.h"
 
 #define C64SID_YM_OFFSET C64VIDEO_END_OFFSET
-#define C64SID_YM_BYTES 12
+#define C64SID_YM_SET_BYTES 12
+#define C64SID_YM_SETS 4
+#define C64SID_YM_BYTES (C64SID_YM_SET_BYTES * C64SID_YM_SETS)
 #define C64SID_END_OFFSET (C64SID_YM_OFFSET + C64SID_YM_BYTES)
 
 #ifdef __cplusplus
@@ -47,8 +55,12 @@ void c64sid_write(uint8_t reg, uint8_t value);
 // Core 1, from the C64 core: a read of SID register reg (0..31).
 uint8_t c64sid_read(uint8_t reg);
 
-// Core 1, once per C64 frame (20 ms): advance the envelopes and publish the
-// YM registers.
+// Core 1, after every raster line: takes the sets for the first three
+// quarters of the frame.
+void c64sid_line(void);
+
+// Core 1, once per C64 frame (20 ms): take the last quarter's set and
+// publish all four.
 void c64sid_frame(void);
 
 #ifdef __cplusplus
