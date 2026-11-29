@@ -26,6 +26,16 @@
 # interrupt left pending stayed asserted, the CPU went back into the IRQ
 # handler after every RTI, and the main program never ran on (Ghostbusters
 # II, EasyFlash). As for the writes above, only in the I/O area.
+# Also in cpu.cpp: the NMI. The 6510 takes it on an edge: CIA2 pulls the
+# line low when its interrupt fires and lets it go when $DD0D is read.
+# pico64 latched the request in nmiLine, which cia2_clock set again on
+# every call while the CIA's interrupt bit stood, and reading $DD0D did not
+# clear it: right after the handler acknowledged, before its RTI, a second
+# NMI came. Sample players whose handler is not reentrant broke (Turbo
+# OutRun's saves A in zero page, and the main program got a wrong A back).
+# Reading $DD0D now clears the latched request too. cpu_nmi also printed a
+# line on every one of those calls, which cost time even with nowhere to
+# print to.
 #
 # vic.cpp: the VIC's IRQ bit ($D019 bit 7). Acknowledging any flag cleared
 # it even with another enabled flag still set, and changing the mask
@@ -135,6 +145,11 @@ mcume_replace(
 mcume_replace(
     "\tuint32_t value = getvalue();\n\tuint16_t result = (value >> 1) | ((cpu.cpustatus & FLAG_CARRY) << 7);\n"
     "\tuint32_t value = getvalue();\n\tif ((cpu.ea & 0xF000) == 0xD000) putvalue(value); // 6510 RMW: writes the unchanged value first\n\tuint16_t result = (value >> 1) | ((cpu.cpustatus & FLAG_CARRY) << 7);\n")
+
+# NMI: reading $DD0D clears the latched request; no printf.
+mcume_replace(
+    "void cpu_nmi() {\n  cpu.nmiLine = 1;\n  printf(\"nmiLine=1\\n\");\n}\nvoid cpu_clearNmi() {\n\tcpu.nmi = 0;\n}"
+    "void cpu_nmi() {\n  cpu.nmiLine = 1;\n}\nvoid cpu_clearNmi() { // CIA2's $DD0D read: the line is released\n\tcpu.nmi = 0;\n\tcpu.nmiLine = 0;\n}")
 
 # Indexed reads crossing a page: the read before the high byte is fixed.
 mcume_replace(
