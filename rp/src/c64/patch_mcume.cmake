@@ -71,7 +71,11 @@
 # serial access to a device (OPEN, or LOAD from device 9) as answered, then
 # waited forever for the device to let DATA go. An empty bus now reads high
 # on both lines unless the C64 pulls them low itself (port A bits 4 and 5
-# set as outputs), so the KERNAL reports DEVICE NOT PRESENT.
+# set as outputs), so the KERNAL reports DEVICE NOT PRESENT. Bits 0-5 read
+# what was written to them even when set as inputs; inputs now read high,
+# as the port's pull-ups make them with nothing attached. Turbo OutRun
+# checks user port line PA2 (bit 2, an input) and leaves its check with RTI
+# instead of RTS when it reads low, which crashed the game at its title.
 #
 # pla.cpp: SID accesses. Without reSID (HAS_SND unset) writes went nowhere
 # and reads returned 0; they now go to c64/c64sid.c, which turns the SID
@@ -206,7 +210,7 @@ elseif(name STREQUAL "cia2.cpp")
 
 mcume_replace(
     "        ret = (cpu.cia2.R[address] & 0x3f) | READ_CLK_DATA();"
-    "        {\n          // Empty bus: CLK (bit 6) and DATA (bit 7) read high unless\n          // the C64 drives them low (output bits 4, 5).\n          uint8_t driven = cpu.cia2.R[0x00] & cpu.cia2.R[0x02];\n          ret = (cpu.cia2.R[address] & 0x3f) | ((driven & 0x10) ? 0 : 0x40) |\n                ((driven & 0x20) ? 0 : 0x80);\n        }")
+    "        {\n          // Empty bus: CLK (bit 6) and DATA (bit 7) read high unless\n          // the C64 drives them low (output bits 4, 5).\n          uint8_t driven = cpu.cia2.R[0x00] & cpu.cia2.R[0x02];\n          // Bits 0-5: outputs read back, inputs read high (pull-ups).\n          ret = ((cpu.cia2.R[address] | ~cpu.cia2.R[0x02]) & 0x3f) | ((driven & 0x10) ? 0 : 0x40) |\n                ((driven & 0x20) ? 0 : 0x80);\n        }")
 
 elseif(name STREQUAL "pla.cpp")
 
