@@ -1,5 +1,41 @@
 # Changelog
 
+## v0.5.0 (2026-12-01) - release
+
+Better sound, two game fixes, and the app sets up its folders itself.
+
+### Sound
+
+- The SID reaches the YM2149 every 5 ms instead of once per frame:
+  arpeggios, fast pitch changes and music players that run several times
+  per frame now come through. The ST plays the extra updates from its
+  MFP Timer A, which it hands back to TOS when you leave the C64.
+- The waveform, the pulse width and the filter now set a voice's volume
+  (the YM2149 only plays square waves): triangle and sawtooth are quieter
+  than a pulse, narrow pulses quieter than wide ones, and filter sweeps
+  are heard as the voice getting louder and softer. Filtered noise sounds
+  darker.
+
+### Fixes
+
+- Turbo OutRun no longer crashes at its title screen: the C64's user port
+  lines read high when nothing is connected, as on a real C64.
+- Sample players driven by CIA2's NMI (Turbo OutRun's) no longer get a
+  second interrupt right after the first.
+- The setup menu no longer shows some lines twice (the network and
+  SELECT lines) after SELECT reset the ST: the menu took one row too many
+  and scrolled. The menu keys are unchanged.
+- **F** in the setup menu no longer answers "Reset the Atari ST first"
+  when the cartridge restarted without the ST: it resets the ST itself and
+  starts the C64 after the ST's boot.
+
+### SD card and store
+
+- The app creates `/c64` and `/c64/roms` on the SD card at its first
+  start, and no longer an empty `/test` folder.
+- The app is in the Testing channel of the SidecarTridge Microfirmware
+  Store; the README explains how to install it from there.
+
 ## v0.4.0 (2026-11-22) - release
 
 Larger cartridges, a raster interrupt fix, and the ST copes with SELECT.

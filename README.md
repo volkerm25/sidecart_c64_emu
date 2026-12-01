@@ -154,9 +154,11 @@ also counts as fire.
   games that keep high scores or save games on the cartridge lose them.
 - **The picture:** the C64's border is cut off (the ST's border shows its
   colour), and sprites in the side borders are not shown.
-- **The sound** is the SID played on the YM2149: three voices, noise and
-  the volume envelopes, but no filters, no ring modulation and no pulse
-  width. Music is recognisable but sounds different.
+- **The sound** is the SID played on the YM2149, updated every 5 ms:
+  three voices, noise and the volume envelopes. The YM2149 only plays
+  square waves, so the waveform, the pulse width and the filter only
+  change a voice's volume; ring modulation and sync are missing. Music is
+  recognisable but sounds different.
 - PAL only.
 
 ## When something goes wrong
