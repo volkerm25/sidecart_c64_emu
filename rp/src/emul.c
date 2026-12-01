@@ -286,13 +286,22 @@ static char atariLineShown[TERM_SCREEN_SIZE_X] = {0};
 // Whether the C64 runs: false without usable ROMs (c64roms_status says why).
 static bool c64Running = false;
 
+// [F]irmware before the ST's hello resets the ST and launches when it has
+// published its machine and TOS, if that happens within this time.
+#define LAUNCH_AFTER_BOOT_MS 15000
+static bool launchAfterBoot = false;
+static absolute_time_t launchAfterBootUntil;
+
 static void menu(void) {
   menuScreenActive = true;
   showTitle();
+  // As many rows as the template's menu: the page has 24, and a menu that
+  // scrolls moves the SELECT and SD card lines away from the rows
+  // term_refreshMenuLiveInfo rewrites, so they show twice. A line of all 40
+  // columns takes two rows (the cursor wraps, then the newline).
   term_printString("\n");
-  term_printString("[S]ettings     | [F]irmware launch\n");
-  term_printString("[E]xit desktop | [X] Back to Booster\n");
-  term_printString("[C]64 status   | [D]isk drive 8\n\n");
+  term_printString("[S]ettings | [F]irmware | [C]64 status\n");
+  term_printString("[E]xit desktop | [X] Booster | [D]isk\n");
   atariLine(atariLineShown, sizeof(atariLineShown));
   term_printString(atariLineShown);
   term_printString("\n");
@@ -425,16 +434,25 @@ void cmdExit(const char *arg) {
 }
 
 void cmdFirmware(const char *arg) {
-  if (!chandler_stPresent()) {
-    // The user firmware relies on what the ST publishes at boot (the machine
-    // type, for a Mega STE's cache), and this RP has not heard it yet.
-    term_printString("\nReset the Atari ST first.\n");
-    return;
-  }
   if (!c64Running) {
     term_printString("\nNo C64 ROMs. Copy basic.bin, kernal.bin\n"
                      "and chargen.bin to " C64ROMS_FOLDER "\n"
                      "and press SELECT to restart.\n");
+    return;
+  }
+  if (!chandler_stPresent()) {
+    // The user firmware relies on what the ST publishes at boot (the machine
+    // type, for a Mega STE's cache), and this RP has not heard it since its
+    // own restart: the menu on the ST is still drawn by an earlier boot's
+    // loop. Reset the ST; the main loop launches once it has published.
+    term_printString("\nResetting the Atari ST, the C64\n"
+                     "starts after its boot...\n");
+    launchAfterBoot = true;
+    launchAfterBootUntil = make_timeout_time_ms(LAUNCH_AFTER_BOOT_MS);
+    SEND_COMMAND_TO_DISPLAY(DISPLAY_COMMAND_RESET);
+    emul_serviceFor(SENTINEL_HOLD_MS);
+    // A level, not a queue: clear it, or the booted ST resets again.
+    SEND_COMMAND_TO_DISPLAY(DISPLAY_COMMAND_NOP);
     return;
   }
   menuScreenActive = false;
@@ -849,6 +867,15 @@ void emul_start() {
       }
     }
     if (chandler_consumeSharedVarSet() && menuScreenActive) {
+      if (launchAfterBoot) {
+        launchAfterBoot = false;
+        if (absolute_time_diff_us(get_absolute_time(), launchAfterBootUntil) >
+            0) {
+          cmdFirmware(NULL);
+          display_refresh();
+          continue;
+        }
+      }
       // The ST publishes its machine and TOS just after its hello.
       char line[TERM_SCREEN_SIZE_X];
       atariLine(line, sizeof(line));
