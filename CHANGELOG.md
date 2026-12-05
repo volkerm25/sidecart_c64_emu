@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Saved states
+
+- **Shift+F9** saves the running game's state, **Ctrl+F9** loads it: one
+  state per game in `/c64/states` on the SD card, named after the disk or
+  cartridge the game was started from with the disk menu. Loading puts
+  back the disk that was in drive 8 and refuses a state saved with
+  another cartridge. **F9** alone still moves the joystick between the
+  ports.
+
 ## v0.5.0 (2026-12-01) - release
 
 Better sound, two game fixes, and the app sets up its folders itself.

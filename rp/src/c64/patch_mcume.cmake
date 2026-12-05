@@ -161,6 +161,13 @@ mcume_replace(
     "\t\t\topcode = read6502(cpu.pc++);\n"
     "#if defined(C64_PC_TRACE_FROM)\n\t\t\tif (!c64trace_frozen) {\n\t\t\t\tc64trace_ring[c64trace_pos++] = ((uint32_t)cpu.pc << 16) | ((uint32_t)cpu.sp << 8) | cpu.a;\n\t\t\t\tif ((cpu.pc >= C64_PC_TRACE_FROM && cpu.pc < C64_PC_TRACE_TO) || cpu.sp < C64_PC_TRACE_SP_BELOW) c64trace_frozen = 1;\n\t\t\t}\n#endif\n\t\t\topcode = read6502(cpu.pc++);\n#if defined(C64_PC_TRACE_FROM)\n\t\t\tif (C64_PC_TRACE_BRK && opcode == 0x00) c64trace_frozen = 1;\n#endif\n")
 
+# Saved states (c64/c64state.cpp): the cycles cpu_clock carries from one
+# raster line into the next were a static inside it; they are now a global
+# the state can save and restore. Not initialised, to stay out of .data.
+mcume_replace(
+    "void cpu_clock(int cycles) {\nstatic int c = 0;\n"
+    "int cpu_clockCarry; // cycles carried into the next line\nvoid cpu_clock(int cycles) {\nint &c = cpu_clockCarry;\n")
+
 # NMI: reading $DD0D clears the latched request; no printf.
 mcume_replace(
     "void cpu_nmi() {\n  cpu.nmiLine = 1;\n  printf(\"nmiLine=1\\n\");\n}\nvoid cpu_clearNmi() {\n\tcpu.nmi = 0;\n}"

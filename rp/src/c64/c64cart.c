@@ -141,6 +141,19 @@ void c64cart_reset(void) {
   pla_setCartridgeLines(cart.game, cart.exrom);
 }
 
+bool c64cart_transferState(C64StateIo io) {
+  return io(&currentBank, sizeof(currentBank)) &&
+         io(&superGamesLocked, sizeof(superGamesLocked)) &&
+         io(&lastMode, sizeof(lastMode)) &&
+         io(easyFlashRam, sizeof(easyFlashRam));
+}
+
+void c64cart_restoreState(void) {
+  c64cart_io2Ram =
+      (inserted && cart.type == TYPE_EASYFLASH) ? easyFlashRam : NULL;
+  if (inserted) selectBank(currentBank);
+}
+
 void c64cart_io1Read(uint32_t address) {
   if (!inserted) return;
   switch (cart.type) {

@@ -17,6 +17,7 @@
  *   Insert      the pound sign
  *   F9          moves the ST's joystick from the C64's port 2 to port 1
  *               and back
+ *   Shift+F9    saves the game's state, Ctrl+F9 loads it (c64menu)
  *
  * The mouse port (IKBD joystick 0) is not mapped: a mouse at rest can hold
  * its lines in any state, which the IKBD reports as directions held, and
@@ -55,6 +56,8 @@ static unsigned keyQueueHead;
 static unsigned keyQueueTail;
 volatile bool c64input_overlayOn;
 volatile bool c64input_dumpRequested;
+volatile bool c64input_saveRequested;
+volatile bool c64input_loadRequested;
 static bool dumpKeyWasDown = false;
 static bool helpWasDown = false;
 
@@ -129,6 +132,9 @@ static bool helpWasDown = false;
 #define C64_RUNSTOP K(7, 7)
 
 #define ST_F9 0x43
+#define ST_CONTROL 0x1D
+#define ST_LSHIFT 0x2A
+#define ST_RSHIFT 0x36
 #define ST_KEYPAD_OPEN 0x63   // keypad '(': diagnostic overlay on/off
 #define ST_KEYPAD_CLOSE 0x64  // keypad ')': dump the C64 to the SD card
 #define ST_HELP 0x62
@@ -255,7 +261,15 @@ static void applyState(const uint8_t *keys) {
   }
 
   bool f9Down = keyDown(keys, ST_F9);
-  if (f9Down && !f9WasDown) swapPorts = !swapPorts;
+  if (f9Down && !f9WasDown) {
+    if (keyDown(keys, ST_LSHIFT) || keyDown(keys, ST_RSHIFT)) {
+      c64input_saveRequested = true;
+    } else if (keyDown(keys, ST_CONTROL)) {
+      c64input_loadRequested = true;
+    } else {
+      swapPorts = !swapPorts;
+    }
+  }
   f9WasDown = f9Down;
 
   bool overlayKeyDown = keyDown(keys, ST_KEYPAD_OPEN);

@@ -25,6 +25,7 @@ extern "C" {
 #include "c64input.h"
 #include "c64roms.h"
 #include "c64sid.h"
+#include "c64state.h"
 #include "c64video.h"
 #include "emuapi.h"
 }
@@ -397,6 +398,125 @@ extern "C" void c64host_removeCartridge(void) {
 
 extern "C" void c64host_requestReset(bool autostartAfter) {
   resetRequested = autostartAfter ? RESET_AUTOSTART : RESET_PLAIN;
+}
+
+// ---------------------------------------------------------------------------
+// Saved states: a header, then the state as c64state writes it.
+// ---------------------------------------------------------------------------
+
+#define STATE_MAGIC "C64STAT1"
+
+typedef struct {
+  char magic[8];
+  uint32_t size;  // bytes after the header
+  C64HostStateNames names;
+} StateHeader;
+
+static FIL *stateFile;
+
+static bool stateWrite(void *data, unsigned size) {
+  UINT done = 0;
+  return f_write(stateFile, data, size, &done) == FR_OK && done == size;
+}
+
+static bool stateRead(void *data, unsigned size) {
+  UINT done = 0;
+  return f_read(stateFile, data, size, &done) == FR_OK && done == size;
+}
+
+// Hold core 1 between two raster lines for a state. NULL, or why not: a
+// LOAD waits on core 0 (which is here, not serving it) inside a line, and
+// the autostart's typing belongs to no state.
+static const char *pauseForState(void) {
+  c64host_setPaused(true);
+  if (!pausedNow) {
+    c64host_setPaused(false);
+    return "C64 busy (loading), try again";
+  }
+  if (autostart != AUTOSTART_IDLE) {
+    c64host_setPaused(false);
+    return "Wait until the game has started";
+  }
+  return NULL;
+}
+
+extern "C" const char *c64host_saveState(const char *path,
+                                         const C64HostStateNames *names) {
+  StateHeader header;
+  memset(&header, 0, sizeof(header));
+  memcpy(header.magic, STATE_MAGIC, sizeof(header.magic));
+  header.names = *names;
+  const char *error = pauseForState();
+  if (error != NULL) return error;
+  FIL file;
+  if (f_open(&file, path, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) {
+    c64host_setPaused(false);
+    return "Cannot create the state file";
+  }
+  header.size = c64state_size();
+  stateFile = &file;
+  bool ok = stateWrite(&header, sizeof(header)) && c64state_save(stateWrite);
+  c64host_setPaused(false);
+  ok = (f_close(&file) == FR_OK) && ok;
+  if (!ok) {
+    f_unlink(path);  // a broken state is worse than none
+    return "Cannot write the state file";
+  }
+  return NULL;
+}
+
+// Open path and read its header; on success the file stays open.
+static const char *openState(const char *path, FIL *file,
+                             StateHeader *header) {
+  FRESULT result = f_open(file, path, FA_READ);
+  if (result == FR_NO_FILE || result == FR_NO_PATH) {
+    return "No saved state for this game";
+  }
+  if (result != FR_OK) return "Cannot open the state file";
+  stateFile = file;
+  if (!stateRead(header, sizeof(*header)) ||
+      memcmp(header->magic, STATE_MAGIC, sizeof(header->magic)) != 0 ||
+      f_size(file) != sizeof(*header) + header->size) {
+    f_close(file);
+    return "Not a saved state";
+  }
+  header->names.game[C64HOST_NAME_SIZE - 1] = '\0';
+  header->names.drive[C64HOST_NAME_SIZE - 1] = '\0';
+  header->names.cart[C64HOST_NAME_SIZE - 1] = '\0';
+  return NULL;
+}
+
+extern "C" const char *c64host_readStateNames(const char *path,
+                                              C64HostStateNames *names) {
+  FIL file;
+  StateHeader header;
+  const char *error = openState(path, &file, &header);
+  if (error != NULL) return error;
+  f_close(&file);
+  *names = header.names;
+  return NULL;
+}
+
+extern "C" const char *c64host_loadState(const char *path) {
+  FIL file;
+  StateHeader header;
+  const char *error = openState(path, &file, &header);
+  if (error != NULL) return error;
+  if (c64state_size() != header.size) {  // the size this build reads
+    f_close(&file);
+    return "State from another version";
+  }
+  error = pauseForState();
+  if (error != NULL) {
+    f_close(&file);
+    return error;
+  }
+  bool ok = c64state_load(stateRead);
+  resetRequested = RESET_NONE;
+  if (!ok) resetRequested = RESET_PLAIN;  // half a state will not run
+  c64host_setPaused(false);
+  f_close(&file);
+  return ok ? NULL : "State file broken, C64 reset";
 }
 
 extern "C" bool c64host_start(void) {

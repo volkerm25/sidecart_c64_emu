@@ -27,8 +27,10 @@
 #ifndef C64SID_H
 #define C64SID_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
+#include "c64state.h"
 #include "c64video.h"
 
 #define C64SID_YM_OFFSET C64VIDEO_END_OFFSET
@@ -62,6 +64,12 @@ void c64sid_line(void);
 // Core 1, once per C64 frame (20 ms): take the last quarter's set and
 // publish all four.
 void c64sid_frame(void);
+
+// Core 0, core 1 paused: the SID's part of a saved state (registers,
+// envelopes, the noise generator games read as random numbers, the
+// position in the frame) to or from io, the same bytes both ways. False if
+// io failed.
+bool c64sid_transferState(C64StateIo io);
 
 #ifdef __cplusplus
 }

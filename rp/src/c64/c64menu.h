@@ -14,6 +14,11 @@
  * Q works through a counter in the cartridge window (mirrored in
  * target/atarist/src/userfw.s): the ST viewer notes it when it starts and
  * leaves when it changes.
+ *
+ * Saved states: one per game, in C64MENU_STATE_FOLDER, named after the file
+ * the game was started from (SPACE on a disk, or a cartridge; RETURN on a
+ * disk when no game was started yet). Loading puts back the disk that was
+ * in drive 8 and refuses a state saved with another cartridge.
  */
 
 #ifndef C64MENU_H
@@ -21,6 +26,7 @@
 
 #include <stdbool.h>
 
+#include "c64drive.h"
 #include "c64sid.h"
 
 #define C64MENU_QUIT_OFFSET C64SID_END_OFFSET  // word: counts Q presses
@@ -49,6 +55,16 @@ void c64menu_poll(void);
 
 // Whether the menu is open.
 bool c64menu_isOpen(void);
+
+#define C64MENU_STATE_FOLDER C64DRIVE_FOLDER "/states"
+
+// Core 0, menu closed: save the running game's state. Returns the line to
+// show.
+const char *c64menu_saveState(void);
+
+// Core 0, menu closed: load the running game's saved state, with the disk
+// that was in drive 8. Returns the line to show.
+const char *c64menu_loadState(void);
 
 #ifdef __cplusplus
 }

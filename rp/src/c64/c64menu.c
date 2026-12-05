@@ -20,6 +20,7 @@
 #include "c64video.h"
 #include "chandler.h"
 #include "constants.h"
+#include "ff.h"
 
 static_assert(C64MENU_WINDOW_END_OFFSET <= CHANDLER_FRAMEBUFFER_OFFSET,
               "disk menu counter overlaps the terminal framebuffer");
@@ -55,6 +56,8 @@ static int pageStart;  // index of the first image on the page
 static char names[LIST_ROWS][NAME_SIZE];
 static char message[COLS + 1];
 static uint16_t quitCount;
+// The file the running game was started from, "" for none.
+static char gameName[C64HOST_NAME_SIZE];
 
 void c64menu_init(void) { WINDOW_WORDS(C64MENU_QUIT_OFFSET)[0] = quitCount; }
 
@@ -155,11 +158,13 @@ static bool insertCartridge(void) {
   render();
   const char *error = c64host_insertCartridge(name);
   if (error != NULL) {
+    gameName[0] = '\0';
     c64host_setPaused(true);
     c64sid_silence();
     snprintf(message, sizeof(message), "%.40s", error);
     return false;
   }
+  snprintf(gameName, sizeof(gameName), "%s", name);
   return true;
 }
 
@@ -188,6 +193,12 @@ static void handleKey(const C64InputKey *key) {
         break;
       }
       if (insertSelected()) {
+        // SPACE starts a game from the disk; RETURN changes disks, unless
+        // no game has a name yet (one typed LOAD by hand).
+        if (key->scancode == SC_SPACE || gameName[0] == '\0') {
+          snprintf(gameName, sizeof(gameName), "%s",
+                   names[selected - pageStart]);
+        }
         if (key->scancode == SC_SPACE) c64host_requestReset(true);
         closeMenu();
         return;
@@ -196,6 +207,7 @@ static void handleKey(const C64InputKey *key) {
     case SC_E:
       if (c64cart_insertedName() == NULL) return;
       c64host_removeCartridge();
+      gameName[0] = '\0';
       closeMenu();
       return;
     case SC_R:
@@ -215,6 +227,50 @@ static void handleKey(const C64InputKey *key) {
       return;
   }
   render();
+}
+
+static void statePath(char *path, size_t size) {
+  snprintf(path, size, C64MENU_STATE_FOLDER "/%s.c64s", gameName);
+}
+
+const char *c64menu_saveState(void) {
+  if (gameName[0] == '\0') return "Start a game with F10 to save it";
+  C64HostStateNames stateNames;
+  memset(&stateNames, 0, sizeof(stateNames));
+  const char *drive = c64drive_mountedName();
+  const char *cart = c64cart_insertedName();
+  snprintf(stateNames.game, sizeof(stateNames.game), "%s", gameName);
+  snprintf(stateNames.drive, sizeof(stateNames.drive), "%s", drive ? drive : "");
+  snprintf(stateNames.cart, sizeof(stateNames.cart), "%s", cart ? cart : "");
+  f_mkdir(C64MENU_STATE_FOLDER);  // there already: FR_EXIST
+  char path[sizeof(C64MENU_STATE_FOLDER) + C64HOST_NAME_SIZE + 8];
+  statePath(path, sizeof(path));
+  const char *error = c64host_saveState(path, &stateNames);
+  return error ? error : "State saved (Ctrl+F9 loads it)";
+}
+
+const char *c64menu_loadState(void) {
+  if (gameName[0] == '\0') return "Start the game with F10 first";
+  char path[sizeof(C64MENU_STATE_FOLDER) + C64HOST_NAME_SIZE + 8];
+  statePath(path, sizeof(path));
+  C64HostStateNames stateNames;
+  const char *error = c64host_readStateNames(path, &stateNames);
+  if (error != NULL) return error;
+  const char *cart = c64cart_insertedName();
+  if (strcmp(stateNames.cart, cart ? cart : "") != 0) {
+    return "Saved with another cartridge";
+  }
+  // The disk the game had in drive 8 then (the second disk, say).
+  const char *drive = c64drive_mountedName();
+  if (stateNames.drive[0] != '\0' &&
+      (drive == NULL || strcmp(stateNames.drive, drive) != 0)) {
+    c64host_setPaused(true);
+    bool mounted = c64drive_mount(stateNames.drive);
+    c64host_setPaused(false);
+    if (!mounted) return "Cannot mount the saved disk";
+  }
+  error = c64host_loadState(path);
+  return error ? error : "State loaded";
 }
 
 void c64menu_poll(void) {

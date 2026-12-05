@@ -27,6 +27,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "c64state.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -59,6 +61,16 @@ void c64cart_getDumpInfo(uint8_t *info);
 
 // Core 1, from the C64's reset: cartridge lines and banks as at power-on.
 void c64cart_reset(void);
+
+// Core 0, core 1 paused: the cartridge's part of a saved state (bank, the
+// Super Games lock, EasyFlash's RAM) to or from io, the same bytes both
+// ways. False if io failed. GAME and EXROM are in the 6510's part.
+bool c64cart_transferState(C64StateIo io);
+
+// Core 0, core 1 paused, after loading a state: the ROM windows and the
+// RAM at I/O 2 for the bank it holds. The caller then sets the PLA maps for
+// GAME and EXROM.
+void c64cart_restoreState(void);
 
 // Core 1: what accesses to I/O 1 ($DE00-$DEFF) and I/O 2 ($DF00-$DFFF) do
 // to the cartridge. Unless the cartridge has RAM at I/O 2, the value the C64

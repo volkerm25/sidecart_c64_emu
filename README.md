@@ -64,6 +64,7 @@ that the C64 runs even without them on the card.
 /c64/roms/basic.bin         the C64 ROMs
 /c64/roms/kernal.bin
 /c64/roms/chargen.bin
+/c64/states/                saved game states (Shift+F9), made by the app
 ```
 
 - **Disks:** D64 (35 or 40 tracks) and D81 images, with or without error
@@ -135,6 +136,8 @@ keyboard. The C64 keys the ST lacks:
 | Insert | £ |
 | F1 to F8 | F1 to F8 (the C64 types F2, F4, F6, F8 as Shift + F1, F3, F5, F7) |
 | F9 | moves the joystick between port 2 and port 1 |
+| Shift+F9 | saves the game's state |
+| Ctrl+F9 | loads the game's saved state |
 | F10 | the disk menu |
 
 ### Joystick
@@ -142,6 +145,21 @@ keyboard. The C64 keys the ST lacks:
 The ST's joystick is the C64's **port 2**, which most games use. **F9**
 moves it to port 1 and back, for games that want port 1. A mouse click
 also counts as fire.
+
+### Saving a game's position
+
+**Shift+F9** saves the running game's state, the whole C64 at that
+moment, and **Ctrl+F9** puts the game back there, also after the ST and
+the cartridge were switched off. Each game has one saved state, which the
+next Shift+F9 replaces, in `/c64/states` on the SD card, named after the
+disk or cartridge the game was started from with the disk menu (Space on
+a disk, or a cartridge). Loading puts back the disk that was in drive 8,
+so a game on several disks continues on the right one. A state saved with
+a cartridge loads only with that cartridge inserted. A line at the top of
+the picture says what happened.
+
+States from another version of the app are refused: the C64's state is
+laid out differently there.
 
 ## What does not work yet
 

@@ -163,27 +163,41 @@ static void __not_in_flash_func(emul_pollTick)(void) {
 // it shows even when core 1 has stopped; then the frame count stands still.
 #define OVERLAY_REFRESH_MS 200
 
-// Keypad ')' dumps the C64 to the SD card; a line says how that went.
+// Keypad ')' dumps the C64 to the SD card, Shift+F9 saves the game's state
+// and Ctrl+F9 loads it; a line over the picture says how that went.
 #define DUMP_PATH C64DRIVE_FOLDER "/c64dump.bin"
-#define DUMP_MESSAGE_MS 2000
-static char dumpMessage[41];
-static absolute_time_t dumpMessageUntil;
+#define STATUS_MESSAGE_MS 2000
+static char statusMessage[41];
+static absolute_time_t statusMessageUntil;
 
-static void emul_serviceDump(void) {
-  if (!c64input_dumpRequested) return;
-  c64input_dumpRequested = false;
-  bool ok = c64host_writeDump(DUMP_PATH);
-  snprintf(dumpMessage, sizeof(dumpMessage), "%s " DUMP_PATH,
-           ok ? "Dump saved:" : "Dump FAILED:");
-  dumpMessageUntil = make_timeout_time_ms(DUMP_MESSAGE_MS);
+static void emul_showStatus(const char *text) {
+  snprintf(statusMessage, sizeof(statusMessage), "%.40s", text);
+  statusMessageUntil = make_timeout_time_ms(STATUS_MESSAGE_MS);
+}
+
+static void emul_serviceRequests(void) {
+  if (c64input_dumpRequested) {
+    c64input_dumpRequested = false;
+    bool ok = c64host_writeDump(DUMP_PATH);
+    emul_showStatus(ok ? "Dump saved: " DUMP_PATH : "Dump FAILED: " DUMP_PATH);
+  }
+  if (c64input_saveRequested) {
+    c64input_saveRequested = false;
+    if (!c64menu_isOpen()) emul_showStatus(c64menu_saveState());
+  }
+  if (c64input_loadRequested) {
+    c64input_loadRequested = false;
+    if (!c64menu_isOpen()) emul_showStatus(c64menu_loadState());
+  }
 }
 
 static void emul_updateOverlay(void) {
   static bool shown = false;
   static absolute_time_t next;
-  bool message = dumpMessage[0] != '\0' &&
-                 absolute_time_diff_us(get_absolute_time(), dumpMessageUntil) > 0;
-  if (!message) dumpMessage[0] = '\0';
+  bool message =
+      statusMessage[0] != '\0' &&
+      absolute_time_diff_us(get_absolute_time(), statusMessageUntil) > 0;
+  if (!message) statusMessage[0] = '\0';
   if ((!c64input_overlayOn && !message) || c64menu_isOpen()) {
     if (shown) {
       if (!c64menu_isOpen()) c64video_setText(NULL, 0, -1);
@@ -211,9 +225,9 @@ static void emul_updateOverlay(void) {
   snprintf(row2, sizeof(row2), "I%d V%02X/%02X C%02X/%02X T%02X R%03u/%03u",
            st.irqDisabled ? 1 : 0, st.vicIrq, st.vicMask, st.ciaIrq,
            st.ciaMask, st.ciaCra, st.rasterLine, st.rasterIrqLine);
-  const char *const rows[] = {row0, row1, row2, dumpMessage};
+  const char *const rows[] = {row0, row1, row2, statusMessage};
   if (!c64input_overlayOn) {
-    c64video_setText(&rows[3], 1, -1);  // just the dump message
+    c64video_setText(&rows[3], 1, -1);  // just the message
   } else {
     c64video_setText(rows, message ? 4 : 3, -1);
   }
@@ -855,7 +869,7 @@ void emul_start() {
     // A LOAD from drive 8 waits on core 1 until this serves it.
     c64drive_poll();
     c64menu_poll();
-    emul_serviceDump();
+    emul_serviceRequests();
     emul_updateOverlay();
     if (chandler_consumeStBoot()) {
       // A new ST session: nothing typed before the reset carries over, and

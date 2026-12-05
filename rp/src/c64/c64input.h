@@ -47,6 +47,10 @@ extern volatile bool c64input_restorePressed;
 extern volatile bool c64input_overlayOn;
 // The user asked for a dump of the C64 (keypad ')'); core 0 clears it.
 extern volatile bool c64input_dumpRequested;
+// The user asked to save the game's state (Shift+F9) or to load it
+// (Ctrl+F9); core 0 clears them.
+extern volatile bool c64input_saveRequested;
+extern volatile bool c64input_loadRequested;
 
 // Core 0: register the command handler. Call after chandler_init().
 void c64input_init(void);

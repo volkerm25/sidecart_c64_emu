@@ -280,6 +280,12 @@ static void takeSet(uint8_t *ym) {
   ym[7] = mixer;
 }
 
+bool c64sid_transferState(C64StateIo io) {
+  return io(regs, sizeof(regs)) && io(voices, sizeof(voices)) &&
+         io(&noiseState, sizeof(noiseState)) && io(&quarter, sizeof(quarter)) &&
+         io(&lines, sizeof(lines));
+}
+
 void c64sid_line(void) {
   lines++;
   if (quarter < C64SID_YM_SETS - 1 && lines >= (quarter + 1) * QUARTER_LINES) {

@@ -75,6 +75,28 @@ void c64host_removeCartridge(void);
 // colour RAM; layout in c64host.cpp) to path on the SD card, let it run on.
 bool c64host_writeDump(const char *path);
 
+// A saved state's file names (in C64DRIVE_FOLDER), "" for none.
+#define C64HOST_NAME_SIZE 64
+typedef struct {
+  char game[C64HOST_NAME_SIZE];   // the file the game was started from
+  char drive[C64HOST_NAME_SIZE];  // what drive 8 held
+  char cart[C64HOST_NAME_SIZE];   // the cartridge in the expansion port
+} C64HostStateNames;
+
+// Core 0, menu closed: pause the C64, write its state (c64state) with the
+// names to the file path, then let it run on. NULL, or why it failed.
+const char *c64host_saveState(const char *path, const C64HostStateNames *names);
+
+// Core 0: the names in the state file path. NULL, or why it cannot be
+// loaded (no such file, not a state).
+const char *c64host_readStateNames(const char *path, C64HostStateNames *names);
+
+// Core 0, menu closed: pause the C64, load the state file path into it,
+// then let it run on from there. The caller mounts the disk the names say
+// first and checks the cartridge. NULL, or why it failed; a file that
+// breaks off while loading resets the C64.
+const char *c64host_loadState(const char *path);
+
 // What core 1 last started waiting for, recorded in the dump.
 #define C64HOST_WHERE_EMULATING 0  // in the C64 core
 #define C64HOST_WHERE_VIDEO 1      // handing a line or a frame to core 0
