@@ -198,6 +198,29 @@ sidecart_c64_emu/
 └── docs/
 ```
 
+### 3.7 Spielstände (Shift+F9 / Ctrl+F9)
+
+Umgesetzt 2026-12-05 (Commit `98c4b2e`) nach dem Vorbild des 800XL-Emulators (`../sidecart_800xl_emu`, Commit `ce4062f`, dort F7/F8). Am Gerät bestätigt: Disk-Spiel, Modul-Spiel, Laden nach Aus- und Einschalten.
+
+**Bedienung:** Shift+F9 speichert, Ctrl+F9 lädt, F9 allein tauscht weiter den Joystickport. F7/F8 wie beim 800XL ging nicht, weil ST-F1 bis F8 die C64-Funktionstasten sind. Insert/Undo war im Gespräch, Insert ist aber die einzige £-Taste. Ein Stand pro Spiel in `/c64/states/<Startdatei>.c64s`. Der Spielname wird gesetzt beim Start mit SPACE oder beim Einlegen eines Moduls; RETURN setzt ihn nur, wenn noch keiner gesetzt ist, damit ein Diskwechsel mitten im Spiel beim selben Spiel bleibt. E (Modul auswerfen) löscht ihn. Laden legt die Diskette zurück, die beim Speichern in Laufwerk 8 lag, und verweigert einen Stand mit einem anderen Modul. Eine Zeile oben im Bild meldet das Ergebnis (`emul.c`, dieselbe Zeile wie der Dump).
+
+**Ablauf:** Core 0 hält Core 1 zwischen zwei Rasterzeilen an (`c64host_setPaused`), schreibt oder liest die Datei und lässt Core 1 weiterlaufen. Verweigert wird, wenn Core 1 nicht anhält (ein LOAD wartet mitten in einer Zeile auf Core 0) oder der Autostart noch tippt. Dateikopf `"C64STAT1"`, Größe, Namen von Spiel, Diskette und Modul. Die Größe wird gegen den laufenden Build geprüft, das fängt Stände einer anderen Version ab. Eine nicht ganz geschriebene Datei wird gelöscht; eine beim Laden abbrechende setzt den C64 zurück.
+
+**Was gespeichert wird** (`rp/src/c64/c64state.cpp`, Bytestrom über einen io-Callback): pico64 hat kein eigenes State-Saving, der Zustand liegt aber fast vollständig in `struct tcpu cpu`. Die Struktur wird in Abschnitten geschrieben, nicht als Ganzes:
+- `cpu` bis vor `plamap_r`, dann von nach `plamap_w` bis vor `vic` (Register, Timing, GAME/EXROM, NMI-Leitung, Joystick-Tausch).
+- `cpu.vic` bis vor `charsetPtrBase` (Raster, Bank, Border- und Badline-Zustand), dann ab `R` bis zum Ende (Register, Sprite-Zeile, Farb-RAM).
+- `cpu.cia1`, `cpu.cia2` komplett. Die Timerzähler stecken in `R`/`W`. Die Uhrzeit (TOD) hängt an `millis()` und wird als angezeigte Zeit (`millis() - TOD`) gespeichert und beim Laden zurückgerechnet.
+- Das RAM (64 KB) direkt aus `cpu.RAM`, ohne Puffer.
+- Der Zyklusübertrag von `cpu_clock` in die nächste Zeile. Er war ein `static` in der Funktion; `patch_mcume.cmake` macht ihn zur globalen `cpu_clockCarry`.
+- SID (`c64sid_transferState`): Register, Hüllkurven, der Rauschgenerator (Spiele lesen ihn als Zufall; die Lehre aus dem 800XL: alles, was das Programm lesen kann, gehört in den Zustand) und die Position im Bild.
+- Modul (`c64cart_transferState`): Bank, Super-Games-Sperre, letzter Moduswert, EasyFlash-RAM.
+
+**Nicht gespeichert, beim Laden neu hergestellt:** die PLA-Tabellen (`pla_setCartridgeLines` mit GAME/EXROM und `$01`), die VIC-Zeiger (`vic_adrchange`, `charsetPtr = charsetPtrBase + rc`), der Zeilentimer `lineClock` (ein Objekt, nie überschreiben), die Zeitstempel in µs (`lineStartTime`, `exactTimingStartTime`, `vic.timeStart`), die übersetzten Farben `vic.colors` (wie beim Reset: Farbindizes) und die ROM-Fenster des Moduls (`c64cart_restoreState`). Der Laufwerkszustand ist zwischen zwei Zeilen zustandslos; nur der Name der Diskette steht im Kopf.
+
+**RAM:** Der Code liegt im Flash, alle neuen Variablen in `.bss`, `FIL` und Kopf auf dem Stack von Core 0. Nach dem Einbau endet `.data` bei `0x200031c0`, 3,6 KB unter 0x20004000.
+
+**Test:** Es gibt keinen PC-Test wie beim 800XL (dort Rundtrip speichern, laufen lassen, laden, vergleichen). Getestet nur am Gerät. Ein Rundtrip-Vergleich auf dem Gerät wäre möglich, ist aber nicht deterministisch, solange Zeilentakt und TOD an der Echtzeit hängen.
+
 ## 4. Risiken
 
 | # | Risiko | W'keit | Auswirkung | Gegenmaßnahme / Prüfung |
@@ -334,7 +357,7 @@ Phase 1 entscheidet über Go oder No-Go. Ab Phase 2 endet jede Phase mit einem s
   - Eigene 256 Byte RAM bei `$DF00` (`c64cart_io2Ram`), getrennt vom C64-RAM unter dem I/O-Bereich, das Spiele für Grafik nutzen. Im Ultimax-Modus lieferten Lesezugriffe auf I/O 1/2 bisher 0; jetzt lesen sie wie in den anderen Modi.
 - Nicht unterstützt: Ultimax-Grafik (der VIC sieht das Modul-ROM nicht), EasyFlash schreiben (EAPI), Freezer.
 - Host-Test des CRT-Parsers mit synthetischen Dateien aller Typen: Bänke, Spiegelung, Abschalten, Sperrbit bestanden.
-- Vorsicht RAM: `.data` endet 72 Bytes unter 0x20004000. Darüber rückt `.bss` wegen des 16-KB-ausgerichteten `commRing` um 16 KB nach oben, und der Link scheitert mit „region RAM overflowed“. Neue Variablen deshalb nicht initialisieren.
+- Vorsicht RAM: `.data` endete damals 72 Bytes unter 0x20004000 (2026-12-05 gemessen: 3,6 KB, siehe 3.7). Darüber rückt `.bss` wegen des 16-KB-ausgerichteten `commRing` um 16 KB nach oben, und der Link scheitert mit „region RAM overflowed“. Neue Variablen deshalb nicht initialisieren.
 
 **ROMs von der SD-Karte, bestätigt 2026-11-18:**
 - `rp/src/c64/c64roms.c`. Dateien in `/c64/roms`: `basic.bin`, `kernal.bin`, `chargen.bin`. Die VICE-Namen und die Namen mit Teilenummer werden auch erkannt.
