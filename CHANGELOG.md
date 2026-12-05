@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.6.0 (2026-12-05) - release
+
+Save and load a game's position.
 
 ### Saved states
 
