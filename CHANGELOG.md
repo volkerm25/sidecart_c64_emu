@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.0 (2026-12-16) - release
+
+- **Version 1.0.0.** The emulator is the same as in v0.6.0. The README
+  describes the installation from the store without the Testing channel.
+
 ## v0.6.0 (2026-12-05) - release
 
 Save and load a game's position.

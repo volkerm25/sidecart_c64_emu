@@ -24,19 +24,18 @@ but not all; the [limits](#what-does-not-work-yet) below say why.
 
 ## Installation
 
-The app is in the **Testing** channel of the
-[SidecarTridge Microfirmware Store](https://md-store.sidecartridge.com/?channel=test#atari-st/a801bcb1-6755-44f4-8d6d-922b7699976f).
+The app is in the
+[SidecarTridge Microfirmware Store](https://md-store.sidecartridge.com/#atari-st/a801bcb1-6755-44f4-8d6d-922b7699976f).
 To install it from the Booster:
 
-1. Open the Booster's web page and go to **Config**. Set **Apps catalog
-   URL** to **Testing - unstable releases** and click **Save**.
-2. In **Apps**, find **C64 Emulator** and click **Download**.
-3. Copy the three ROM files to the folder `/c64/roms` of the SD card.
+1. Open the Booster's web page and go to **Apps**. Find **C64 Emulator**
+   and click **Download**.
+2. Copy the three ROM files to the folder `/c64/roms` of the SD card.
    VICE's names (`basic-901226-01.bin`, `kernal-901227-03.bin`,
    `chargen-901225-01.bin`) work too. The app creates `/c64` and
    `/c64/roms` at its first start if they are missing, so you can also
    launch it once and then copy the ROMs.
-4. Launch **C64 Emulator** from the Booster.
+3. Launch **C64 Emulator** from the Booster.
 
 ### Installing by hand
 
@@ -47,7 +46,7 @@ To install it from the Booster:
 2. Copy both to the `/apps` folder of the SD card. Name the `.uf2` file
    without the version: `a801bcb1-6755-44f4-8d6d-922b7699976f.uf2`.
 3. Create the folder `/c64/roms` and copy the three ROM files into it,
-   as in step 3 above.
+   as in step 2 above.
 4. Put the SD card back, open the Booster (its web page or its menu on the
    ST) and launch **C64 Emulator**.
 
