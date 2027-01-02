@@ -152,12 +152,17 @@ also counts as fire.
 
 ### Mouse
 
-**F9** pressed twice from the start turns the ST's mouse into a Commodore
-1351 mouse in port 2, for games that support one, such as Lemmings. The
-left button is fire, the right button the 1351's right one; the joystick is
-off meanwhile. Another F9 goes back to the joystick in port 2. Lemmings
-looks for a mouse in its title menu only, so press F9 there, before
-starting a level.
+**F9** pressed twice from the start turns the ST's mouse into a C64 mouse,
+for games that support one. It is a Commodore 1351 or a NEOS mouse, in port
+1 or 2, whichever the game reads; there is nothing to set. The left button
+is fire, the right button the mouse's right one; the joystick is off
+meanwhile. Another F9 goes back to the joystick in port 2.
+
+- **Lemmings** looks for a mouse in its title menu only, so press F9 there,
+  before starting a level.
+- **Arkanoid**: choose the NEOS mouse with N in the game's menu.
+- **Arkanoid - Revenge of Doh**: choose the Commodore mouse with C or the
+  NEOS mouse with N in the game's menu; both work.
 
 ### Saving a game's position
 

@@ -21,6 +21,11 @@
 
 #include "Teensy64.h"
 
+extern "C" {
+#include "c64input.h"
+#include "c64mouse.h"
+}
+
 #if defined(C64_EVENT_TRACE)
 extern "C" void c64trace_event(uint8_t kind, uint16_t address, uint8_t value);
 #endif
@@ -127,6 +132,7 @@ extern "C" void __not_in_flash_func(__wrap__Z10cia1_writemh)(uint32_t address,
   flush1();
   if (C64CIA_READS_FIRST(address)) __real__Z9cia1_readm(address);
   __real__Z10cia1_writemh(address, value);
+  if (c64input_mouseOn && (address & 0x0F) < 4) c64mouse_portWritten(address & 1);
   lazy1.due = dueOf(cpu.cia1.R);
 }
 

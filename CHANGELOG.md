@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The mouse works in Arkanoid and, with its button, in Arkanoid - Revenge of
+  Doh. Besides a Commodore 1351 it can now be a NEOS mouse, and it is in the
+  port the game reads, 1 or 2; the emulator finds out both by itself.
+
 ## v1.4.1 (2026-12-28) - release
 
 Return and Space in the disk menu change places. The first release after

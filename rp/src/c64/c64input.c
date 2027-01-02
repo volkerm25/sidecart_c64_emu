@@ -16,7 +16,7 @@
  *   Backspace, Delete   INST/DEL
  *   Insert      the pound sign
  *   F9          the ST's joystick in the C64's port 2, in port 1, the ST's
- *               mouse as a Commodore 1351 in port 2, and round again
+ *               mouse (c64mouse), and round again
  *   Shift+F9    saves the game's state, Ctrl+F9 loads it (c64menu)
  *
  * The mouse port as a joystick (IKBD joystick 0) is not mapped: a mouse at rest can hold
@@ -45,9 +45,8 @@ volatile uint16_t c64input_pad;
 volatile bool c64input_restorePressed;
 volatile bool c64input_mouseOn;
 volatile uint8_t c64input_mouse[2];
-volatile uint8_t c64input_pot[2] = {0xFF, 0xFF};
 
-static enum { JOYSTICK_PORT2, JOYSTICK_PORT1, MOUSE_PORT2 } device;
+static enum { JOYSTICK_PORT2, JOYSTICK_PORT1, MOUSE } device;
 static const char *status;     // for c64input_takeStatus
 static uint8_t joystick;      // the IKBD's joystick byte, fire included
 static uint8_t mouseButtons;  // bit 0 right, bit 1 left
@@ -261,7 +260,7 @@ void c64input_setMenuMode(bool on) {
 static void updatePad(void) {
   if (menuMode) return;
   uint16_t pad;
-  if (device == MOUSE_PORT2) {  // a 1351: left is fire, right is up
+  if (device == MOUSE) {  // see c64mouse.h
     pad = 0;
     if (mouseButtons & 0x02u) pad |= MASK_JOY2_BTN;
     if (mouseButtons & 0x01u) pad |= MASK_JOY2_UP;
@@ -295,11 +294,11 @@ static void applyState(const uint8_t *keys) {
     } else if (keyDown(keys, ST_CONTROL)) {
       c64input_loadRequested = true;
     } else {
-      device = device == MOUSE_PORT2 ? JOYSTICK_PORT2 : device + 1;
-      c64input_mouseOn = device == MOUSE_PORT2;
+      device = device == MOUSE ? JOYSTICK_PORT2 : device + 1;
+      c64input_mouseOn = device == MOUSE;
       status = device == JOYSTICK_PORT2   ? "Joystick in port 2"
                : device == JOYSTICK_PORT1 ? "Joystick in port 1"
-                                          : "Mouse in port 2";
+                                          : "Mouse";
     }
   }
   f9WasDown = f9Down;

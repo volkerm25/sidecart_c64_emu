@@ -17,7 +17,8 @@
  *     -o prefix     picture names: prefix-<frame>.ppm (default c64test)
  *     -j a-b:keys   joystick 2 from frame a to b: any of u d l r f
  *                   (repeatable), e.g. -j 200-210:f presses fire
- *     -m a-b:dx,dy  from frame a on a mouse (1351) in port 2, which moves by
+ *                   (with -m: f the left button, u the right one)
+ *     -m a-b:dx,dy  from frame a on a mouse (c64mouse), which moves by
  *                   dx, dy a frame until b (repeatable), right and down positive
  *     -k a-b:col,row   hold a key in the keyboard matrix from frame a to b
  *     -t a-b        print the events of those frames: every VIC write,
@@ -39,6 +40,7 @@ extern "C" {
 #include "c64drive.h"
 #include "c64host.h"
 #include "c64input.h"
+#include "c64mouse.h"
 #include "emuapi.h"
 #include "ff.h"
 }
@@ -150,7 +152,6 @@ volatile uint8_t c64input_keyMatrix[8];
 volatile uint16_t c64input_pad;
 volatile bool c64input_mouseOn;
 volatile uint8_t c64input_mouse[2];
-volatile uint8_t c64input_pot[2] = {0xFF, 0xFF};
 
 extern "C" void c64host_setCore1Where(uint8_t where) { (void)where; }
 extern "C" void c64host_loadDone(void) {}
@@ -171,7 +172,7 @@ extern "C" int c64drive_load(const uint8_t *name, int nameLen, int sa,
 extern "C" uint8_t c64sid_read(uint8_t reg) {
   static uint32_t noise = 0x7FFFF8;
   reg &= 0x1F;
-  if (reg == 0x19 || reg == 0x1A) return c64input_pot[reg - 0x19];
+  if (reg == 0x19 || reg == 0x1A) return c64mouse_readPot(reg - 0x19);
   if (reg != 0x1B) return 0;
   noise = ((noise << 1) | (((noise >> 22) ^ (noise >> 17)) & 1u)) & 0x7FFFFFu;
   return (uint8_t)(noise >> 15);

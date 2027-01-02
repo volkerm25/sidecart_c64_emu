@@ -24,8 +24,8 @@
  * C64INPUT_MOUSE_CMD follows when the mouse moved or a button changed, with
  * 4 bytes of payload (d3): the steps counted so far to the right and down,
  * modulo 256, then the buttons (bit 0 right or the joystick port's fire,
- * bit 1 left), then 0. With the mouse chosen (F9) the C64 sees a Commodore
- * 1351 in port 2.
+ * bit 1 left), then 0. With the mouse chosen (F9) the C64 sees a mouse: see
+ * c64mouse.h.
  */
 
 #ifndef C64INPUT_H
@@ -47,14 +47,12 @@ extern "C" {
 // Per keyboard column (CIA1 port A bit), the rows (port B bits) pressed.
 extern volatile uint8_t c64input_keyMatrix[8];
 // Joysticks as MASK_JOY1_* / MASK_JOY2_* bits (emuapi.h): the ST's joystick
-// on the port the user chose.
+// on the port the user chose; with the mouse chosen, its left button as
+// joystick 2's fire and its right one as up, for c64mouse.
 extern volatile uint16_t c64input_pad;
 // The mouse: whether the user chose it, and the ST's counters (X, Y).
 extern volatile bool c64input_mouseOn;
 extern volatile uint8_t c64input_mouse[2];
-// What the SID's paddle registers $D419/$D41A read; core 1 sets them
-// (c64machine.cpp). $FF: nothing connected.
-extern volatile uint8_t c64input_pot[2];
 // RESTORE was pressed; core 1 raises the NMI and clears it.
 extern volatile bool c64input_restorePressed;
 // The user wants the diagnostic overlay (keypad '(' toggles it).

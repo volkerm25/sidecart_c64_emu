@@ -19,6 +19,7 @@ extern "C" {
 #include "c64drive.h"
 #include "c64host.h"
 #include "c64input.h"
+#include "c64mouse.h"
 #include "emuapi.h"
 }
 
@@ -55,30 +56,14 @@ void c64_Init(void) {
   resetPLA();
   c64cart_reset();  // before the CPU reads its reset vector
   resetCia1();
+  c64mouse_reset();
   resetCia2();
   resetVic();
   cpu_reset();
 }
 
-// Once a frame: move the 1351's position after the ST's counters. A program
-// reads it once a frame, modulo 64, so a step must stay below 32; half the
-// way at a time also smooths the ST's coarser rhythm.
-static void stepMouse(void) {
-  static uint8_t position[2];
-  for (int axis = 0; axis < 2; axis++) {
-    int rest = (int8_t)(c64input_mouse[axis] - position[axis]);
-    int step = rest / 2;
-    if (step == 0) step = rest;
-    if (step > 31) step = 31;
-    if (step < -31) step = -31;
-    position[axis] = (uint8_t)(position[axis] + step);
-    int count = axis == 0 ? position[0] : -position[1];  // the 1351 counts up
-    c64input_pot[axis] = c64input_mouseOn ? (uint8_t)((count & 63) << 1) : 0xFF;
-  }
-}
-
 void c64_Step(void) {
-  if (cpu.vic.rasterLine == 0) stepMouse();
+  if (cpu.vic.rasterLine == 0) c64mouse_step();
   oneRasterLine();
 }
 
@@ -98,7 +83,8 @@ static uint8_t joystickLow(uint16_t pad) {
 // program drives rows low on port B scans the matrix the other way round.
 uint8_t cia1PORTA(void) {
   uint8_t v = ~cpu.cia1.R[0x02] | (cpu.cia1.R[0x00] & cpu.cia1.R[0x02]);
-  v &= ~joystickLow(c64input_pad);
+  if (c64input_mouseOn) v = c64mouse_lines(0, v);
+  else v &= ~joystickLow(c64input_pad);
   uint8_t rowsLow = ~cpu.cia1.R[0x01] & cpu.cia1.R[0x03];
   if (rowsLow) {
     for (int col = 0; col < 8; col++) {
@@ -112,7 +98,8 @@ uint8_t cia1PORTA(void) {
 // in port 1.
 uint8_t cia1PORTB(void) {
   uint8_t v = ~cpu.cia1.R[0x03] | (cpu.cia1.R[0x01] & cpu.cia1.R[0x03]);
-  v &= ~joystickLow((uint16_t)(c64input_pad >> 8));
+  if (c64input_mouseOn) v = c64mouse_lines(1, v);
+  else v &= ~joystickLow((uint16_t)(c64input_pad >> 8));
   uint8_t colsLow = ~cpu.cia1.R[0x00] & cpu.cia1.R[0x02];
   if (colsLow) {
     for (int col = 0; col < 8; col++) {

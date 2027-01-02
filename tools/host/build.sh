@@ -18,7 +18,7 @@ FLAGS="-O2 -w -fno-pie -DC64_EVENT_TRACE=2 -DPROGMEM= -I$OUT/stub -I$C64 -I$CORE
 CXX=${CXX:-g++}
 CC=${CC:-gcc}
 for f in "$B/cpu.cpp" "$B/vic.cpp" "$B/cia2.cpp" "$B/pla.cpp" "$CORE/cia1.cpp" \
-         "$CORE/roms.cpp" "$CORE/timerutil.cpp" "$C64/c64machine.cpp" "$C64/c64cia.cpp" "$OUT/c64test.cpp"; do
+         "$CORE/roms.cpp" "$CORE/timerutil.cpp" "$C64/c64machine.cpp" "$C64/c64cia.cpp" "$C64/c64mouse.cpp" "$OUT/c64test.cpp"; do
   $CXX $FLAGS -c "$f" -o "$B/$(basename "$f" .cpp).o"
 done
 $CC $FLAGS -c "$C64/c64cart.c" -o "$B/c64cart.o"

@@ -123,8 +123,10 @@ Umgesetzt (Phase 3):
   - Esc/Undo = RUN/STOP, Help = RESTORE (NMI), Tab/Ctrl = CTRL, Alternate = C=.
   - Cursor hoch/links sowie F2/F4/F6/F8 mit SHIFT.
   - F9 schaltet reihum: Joystick in C64-Port 2, Joystick in Port 1, Maus. F10 beendet die Anzeige.
-- Maus als Commodore 1351 in Port 2: Der ACIA-Handler zählt die Schritte aus den Mauspaketen (8 Bit je Achse) und merkt sich die Tasten. Bei einer Änderung schickt der ST beides als `C64INPUT_MOUSE_CMD` ($6402, 4 B). Zähler statt Schritte, damit ein wiederholtes Kommando nicht doppelt zählt.
-  - core1 zieht die Position der 1351 einmal pro C64-Bild nach (`stepMouse`), je um den halben Rest und höchstens 31 Schritte, weil Programme modulo 64 lesen. `$D419`/`$D41A` liefern sie, ohne Maus `$FF`.
+- Maus als Commodore 1351 oder NEOS-Maus (`c64mouse.cpp`): Der ACIA-Handler zählt die Schritte aus den Mauspaketen (8 Bit je Achse) und merkt sich die Tasten. Bei einer Änderung schickt der ST beides als `C64INPUT_MOUSE_CMD` ($6402, 4 B). Zähler statt Schritte, damit ein wiederholtes Kommando nicht doppelt zählt.
+  - core1 zieht die Position der 1351 einmal pro C64-Bild nach (`c64mouse_step`), je um den halben Rest und höchstens 31 Schritte, weil Programme modulo 64 lesen. `$D419`/`$D41A` liefern sie, ohne Maus `$FF`.
+  - Den Mausport wählt das Programm: bei der 1351 über Bits 6-7 von `$DC00` beim Lesen von `$D419`/`$D41A`, bei der NEOS über den Port, dessen Richtungsregister es auf `$10` setzt. Bis dahin wirken die Knöpfe an beiden Ports, weil ein Titelbild auf Feuer in einem der beiden warten kann.
+  - NEOS: Jeder Wechsel der Feuerleitung liefert das nächste von vier Nibbles (X hoch, X tief, Y hoch, Y tief). Nach 8 Rasterzeilen Pause beginnt die Folge von vorn; Revenge of Doh braucht das, weil es nach X aufhört. Den Knopf lesen Arkanoid und Revenge of Doh als `$D419` = `$FF`, das liefern hier beide Tasten.
   - Lemmings sucht die Maus nur im Titelmenü. Umschalten im Level wirkt erst nach der Rückkehr dorthin.
 - M3 bestätigt am 2026-11-17: Tastatur, `PEEK(56320)` = 126/125/123/119/111. Noch nicht geprüft: RESTORE, F9, Mehrfachtasten im Spiel.
 
