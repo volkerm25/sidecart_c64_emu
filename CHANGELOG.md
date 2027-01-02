@@ -1,16 +1,9 @@
 # Changelog
 
-## Unreleased
-
-- At 50 Hz the C64's frames follow the ST's picture. A scrolling screen no
-  longer shows a tear across its width that wanders up every few seconds
-  (the title of The Great Giana Sisters).
-- Noise through the SID's filter keeps an even volume: the wind at the
-  start of The Great Giana Sisters' stages was a broken crackle.
-
 ## v1.5.0 (2027-01-02) - testing
 
-A list of a disk's programs, NEOS mice, and fixes for the picture.
+A list of a disk's programs, NEOS mice, and fixes for the picture
+and the sound.
 
 - The mouse works in Arkanoid and, with its button, in Arkanoid - Revenge of
   Doh. Besides a Commodore 1351 it can now be a NEOS mouse, and it is in the
@@ -28,6 +21,16 @@ A list of a disk's programs, NEOS mice, and fixes for the picture.
   (Arkanoid's intro, FFG version).
 - Sprites behind the graphics are hidden where they should be: in The Great
   Giana Sisters, items no longer show through the blocks that hold them.
+- At 50 Hz the C64's frames follow the ST's picture. A scrolling screen no
+  longer shows a tear across its width that wanders up every few seconds
+  (the title of The Great Giana Sisters).
+- Noise through the SID's filter keeps an even volume: the wind at the
+  start of The Great Giana Sisters' stages was a broken crackle.
+- Raster interrupts come on the right cycle, and a frame has 312 lines, not
+  313. The logo in the intro of Maniac Mansion & Zak McKracken (EasyFlash)
+  no longer jerks as it scrolls, and Super Mario Bros. 64 finds a PAL C64.
+- Sprites take the 6510 the cycles they take on a C64, so Super Mario Bros.
+  64's picture no longer jumps now and then as it scrolls.
 
 ## v1.4.1 (2026-12-28) - release
 

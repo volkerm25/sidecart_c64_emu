@@ -164,6 +164,16 @@ mcume_replace(
     "\t\t\tif (!cpu.nmi && ((cpu.cia2.R[0x0D] & 0x80) | cpu.nmiLine)) {\n\t\t\t\tcpu_nmi_do();"
     "\t\t\tif (!cpu.nmi && ((cpu.cia2.R[0x0D] & 0x80) | cpu.nmiLine)) {\n#if defined(C64_EVENT_TRACE)\n\t\t\t\t{ extern void c64trace_nmi(uint16_t pc); c64trace_nmi(cpu.pc); }\n#endif\n\t\t\t\tcpu_nmi_do();")
 
+# The raster interrupt: the VIC pulls IRQ low as a line begins, and the 6510
+# sees it two cycles before an instruction ends, so no handler starts in the
+# line's first two cycles. pico64 took it there, and handlers ran two cycles
+# early: the check that steadies a raster interrupt (see $D012 in vic.cpp)
+# read the same line whether it was a cycle late or not, and a picture
+# scrolled with VSP jumped (Onslaught's intro of Maniac Mansion).
+mcume_replace(
+    "				if (((cpu.vic.R[0x19] | cpu.cia1.R[0x0D]) & 0x80)) {"
+    "				if ((cpu.cia1.R[0x0D] & 0x80) || ((cpu.vic.R[0x19] & 0x80) && cpu.lineCyclesAbs - c >= 2)) {")
+
 # AHX/SHA, both forms Y-indexed: A & X & (H + 1).
 mcume_replace(
     "INLINEOP void ahx() { //todo (is unstable)\n\tUNSUPPORTED\n}"
@@ -375,7 +385,7 @@ mcume_replace(
     "      cpu.vic.badline = (cpu.vic.denLatch && (cpu.vic.rasterLine >= 0x30) && (cpu.vic.rasterLine <= 0xf7) && ( (cpu.vic.rasterLine & 0x07) == (value & 0x07)));\n\n    if (cpu.vic.badline) {\n    if (cpu.vic.idle) {\n      int cycle = instructionEnd();\n      if (cycle >= 14 && cycle < 54) vspChars = 54 - cycle;\n    }\n")
 mcume_replace(
     "void vic_do(void) {\n"
-    "// Characters VC counts in a line whose bad line started late (VSP).\nstatic uint8_t vspChars;\n\nvoid vic_do(void) {\n")
+    "// Characters VC counts in a line whose bad line started late (VSP).\nstatic int8_t vspChars;\n\nvoid vic_do(void) {\n")
 mcume_replace(
     "    cpu.vic.idle = 1;\n    cpu.vic.vcbase = vc;\n  }\n  //Ist dies richtig ??"
     "    cpu.vic.idle = 1;\n    cpu.vic.vcbase = (vc + vspChars) & 0x3ff;\n  }\n  vspChars = 0;\n  //Ist dies richtig ??")
@@ -384,12 +394,19 @@ mcume_replace(
     "cpu.RAM[cpu.vic.videomatrix + vc + x]; \\\n\t  cpu.vic.lineMemCol[x] = cpu.vic.COLORRAM[vc + x]; \\"
     "cpu.RAM[cpu.vic.videomatrix + ((vc + x) & 0x3ff)]; \\\n\t  cpu.vic.lineMemCol[x] = cpu.vic.COLORRAM[(vc + x) & 0x3ff]; \\")
 
+# A PAL frame has 312 lines, 0-311; pico64 went on to line 312. Super Mario
+# Bros. 64 counts, and took the C64 for a PAL-N one, whose lines have 65
+# cycles instead of 63.
+mcume_replace(
+    "if ( cpu.vic.rasterLine >= LINECNT ) {"
+    "if ( cpu.vic.rasterLine >= LINECNT - 1 ) {")
+
 # $D011/$D012 are read on the instruction's last cycle, which can already lie
 # in the next raster line. The usual way to steady a raster interrupt (CMP
 # $D012, then a branch to the next instruction) tells the two apart; reading
 # the old line every time left it a cycle off now and then, and with VSP a
-# cycle is a character. Lines with a bad line or sprites 0-2 count fewer
-# cycles here and keep the old line.
+# cycle is a character. Lines with a bad line count fewer cycles
+# here and keep the old line.
 mcume_replace(
     "      ret = (cpu.vic.R[address] & 0x7F) | ((cpu.vic.rasterLine & 0x100) >> 1);"
     "      ret = (cpu.vic.R[address] & 0x7F) | ((rasterLineRead() & 0x100) >> 1);")
@@ -398,7 +415,7 @@ mcume_replace(
     "      ret = rasterLineRead();")
 mcume_replace(
     "// Characters VC counts in a line whose bad line started late (VSP).\n"
-    "// The cycle of the raster line the current instruction ends before.\nstatic inline int instructionEnd(void) {\n  extern int cpu_clockCarry;\n  return cpu.lineCyclesAbs - cpu_clockCarry + cpu.vic.spriteCycles3_7 + cpu.ticks;\n}\n\nstatic int rasterLineRead(void) {\n  int r = cpu.vic.rasterLine;\n  if (instructionEnd() > CYCLESPERRASTERLINE) r = (r >= LINECNT) ? 0 : r + 1;\n  return r;\n}\n\n// Characters VC counts in a line whose bad line started late (VSP).\n")
+    "// The cycle of the raster line the current instruction ends before.\nstatic inline int instructionEnd(void) {\n  extern int cpu_clockCarry;\n  return cpu.lineCyclesAbs - cpu_clockCarry + cpu.vic.spriteCycles3_7 + cpu.ticks;\n}\n\nstatic int rasterLineRead(void) {\n  int r = cpu.vic.rasterLine;\n  if (instructionEnd() > CYCLESPERRASTERLINE) r = (r >= LINECNT - 1) ? 0 : r + 1;\n  return r;\n}\n\n// Characters VC counts in a line whose bad line started late (VSP).\n")
 
 # The VIC takes the bus for sprite 0 from cycle 55 on (sprite 1: 57), before it
 # reads the sprite pointers; an INC begun in cycle 52 stalls there and
@@ -410,13 +427,22 @@ mcume_replace(
     "    } else { \\\n      columnClock(x); \\\n    } \\\n  };\n\n// The sprites being shown, the columns of the display the 6510 runs in, and\n// the cycles kept for it until the sprites are read.\nstatic uint8_t spriteActive;\nstatic int cpuColumns = 40;\nstatic int heldCycles;\nstatic int keptCycles; // likewise, over the end of the line\n\n// One function, as BADLINE stands in every display mode and the core is in RAM.\nstatic void __attribute__((noinline)) columnClock(int x) {\n  if (x < cpuColumns) cpu_clock(1);\n  else heldCycles++;\n}\n\n#define SPRITEORFIXEDCOLOR")
 mcume_replace(
     "  mode = (cpu.vic.ECM << 2) | (cpu.vic.BMM << 1) | cpu.vic.MCM;\n\n  if ( !cpu.vic.idle)  {\n"
-    "  cpuColumns = (spriteActive & 1) ? 35 : (spriteActive & 2) ? 37 : 40;\n\n  if ( !cpu.vic.idle)  {\n")
+    "  if ( !cpu.vic.idle)  {\n    if (vspChars) vspChars -= 40; // written before the columns: this line counts 40 itself\n")
 mcume_replace(
     "//Rechter Rand nach CSEL, im Textbereich\ncpu_clock(2);\n"
     "//Rechter Rand nach CSEL, im Textbereich\nif (cpuColumns < 40) heldCycles += 2;\nelse {\n  cpu_clock(2 + heldCycles);\n  heldCycles = 0;\n}\n")
 mcume_replace(
     "int t = MAXCYCLESSPRITES0_2 - cpu.vic.spriteCycles0_2;"
     "int t = MAXCYCLESSPRITES0_2 - cpu.vic.spriteCycles0_2 + heldCycles;\n    heldCycles = 0;\n    if (cpu.vic.denLatch && (spriteActive & 1) && cpu.vic.spriteCycles3_7 >= 10 && r >= 0x2f && r < 0xf7 && ((r + 1) & 7) == cpu.vic.YSCROLL) {\n      keptCycles = 4;\n      t -= 2;\n    }")
+
+# The same in the lines of the upper and lower border, two cycles further on
+# here, and in idle lines: Super Mario Bros. 64 reads $D012 in such a line.
+mcume_replace(
+    "  if (cpu.vic.borderFlag) {\n	cpu_clock(2);\n"
+    "  // spriteActive has the sprites that start in this line only at its end.\n  {\n  uint8_t reading = spriteActive;\n  for (int i = 0; i < 2; i++) {\n    if (cpu.vic.R[2 * i + 1] == (r & 0xff)) reading |= cpu.vic.R[0x15] & (1 << i);\n  }\n  cpuColumns = (reading & 1) ? 35 : (reading & 2) ? 37 : 40;\n  }\n  if (cpu.vic.borderFlag) {\n	cpu_clock(2);\n	cpuColumns -= 2;\n")
+mcume_replace(
+    "		i = (i + 1) & 0x07;\n		if (!i) CYCLES(1);\n"
+    "		if (!(++i & 0x07)) {\n			if (cpu.vic.badline) cia_clockt(1);\n			else columnClock((i >> 3) - 1);\n		}\n")
 
 # In a bad line the VIC asks for the bus in cycle 12, three cycles before it
 # reads: the 6510 runs in cycles 1-11 and 55-63, 20 of them, not 23.
@@ -432,6 +458,29 @@ mcume_replace(
 mcume_replace(
     "#if PAL\n   cpu_clock(2);\n#else"
     "#if PAL\n   if (!keptCycles) cpu_clock(2);\n#else")
+
+# The cycles a sprite takes from the 6510: two to read it, and three before
+# that in which the VIC asks for the bus, unless it still has it for the
+# sprite before (next number: none, the one after: two). pico64 took one
+# instead of three. Super Mario Bros. 64 allows for the five of a sprite in
+# the line where it scrolls, and the picture jumped.
+mcume_replace(
+    "            if (!lastSpriteNum) cpu.vic.spriteCycles0_2 += 1;\n            cpu.vic.spriteCycles0_2 += 2;\n"
+    "            cpu.vic.spriteCycles0_2 += spriteCost;\n")
+mcume_replace(
+    "            if (!lastSpriteNum) cpu.vic.spriteCycles3_7 += 1;\n            cpu.vic.spriteCycles3_7 += 2;\n"
+    "            cpu.vic.spriteCycles3_7 += spriteCost;\n")
+mcume_replace(
+    "          //Sprite Cycles\n          if (i < 3) {\n"
+    "          //Sprite Cycles\n          int spriteCost = (i - lastSpriteNum) * 2;\n          if (spriteCost > 5) spriteCost = 5;\n          if (i < 3) {\n")
+mcume_replace(
+    "    short lastSpriteNum = 0;\n"
+    "    short lastSpriteNum = -3;\n")
+
+# The cycles of sprites 0-2 pass for the raster line read by $D012, too.
+mcume_replace(
+    "    if (t > 0) cpu_clock(t);\n    else { extern int cpu_clockCarry; cpu_clockCarry += t; } // the VIC's cycles come off the 6510's\n    if (cpu.vic.spriteCycles0_2 > 0)"
+    "    cpu.lineCyclesAbs += cpu.vic.spriteCycles0_2;\n    if (t > 0) cpu_clock(t);\n    else { extern int cpu_clockCarry; cpu_clockCarry += t; cpu.lineCyclesAbs += t; } // the VIC's cycles come off the 6510's\n    if (cpu.vic.spriteCycles0_2 > 0)")
 
 # Sprites run their 21 (or 42) lines from the line their Y started them.
 mcume_replace(
