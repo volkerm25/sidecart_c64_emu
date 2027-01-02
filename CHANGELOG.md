@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.5.0 (2027-01-02) - testing
+## v1.5.0 (2027-01-02) - release
 
 A list of a disk's programs, NEOS mice, and fixes for the picture
 and the sound.
