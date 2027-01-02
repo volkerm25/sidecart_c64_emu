@@ -5,6 +5,8 @@
 - At 50 Hz the C64's frames follow the ST's picture. A scrolling screen no
   longer shows a tear across its width that wanders up every few seconds
   (the title of The Great Giana Sisters).
+- Noise through the SID's filter keeps an even volume: the wind at the
+  start of The Great Giana Sisters' stages was a broken crackle.
 
 ## v1.5.0 (2027-01-02) - testing
 

@@ -22,7 +22,9 @@
  *     octave beyond the cutoff, band pass 6 dB, the resonance lifts it by up
  *     to 6 dB within an octave of the cutoff, and no filter mode selected
  *     silences it, as on a SID. Filtered noise also gets no brighter than
- *     the low pass allows.
+ *     the low pass allows, and keeps its share below the cutoff: by its
+ *     frequency alone, as for a tone, the wind at the start of The Great
+ *     Giana Sisters' stages jumped between silent and full volume.
  */
 
 #include "c64sid.h"
@@ -228,6 +230,19 @@ static uint32_t filterGain(uint32_t hz, uint32_t cutoffHz) {
   return gain;
 }
 
+// What the low pass or band pass passes of noise that changes hz times a
+// second, 1/256. Noise is no single tone: its power spreads evenly up to
+// about hz / 2, and the filter takes the part above the cutoff.
+static uint32_t filterNoiseGain(uint32_t hz, uint32_t cutoffHz) {
+  if (hz <= 2u * cutoffHz) return GAIN_ONE;
+  uint32_t power = ((2u * cutoffHz) << 16) / hz;  // 1/65536
+  uint32_t gain = 0;                              // its square root
+  for (uint32_t bit = 128; bit != 0; bit >>= 1) {
+    if ((gain + bit) * (gain + bit) <= power) gain += bit;
+  }
+  return gain;
+}
+
 // One quarter: advance the envelopes and turn the registers into YM
 // registers 0..11.
 static void takeSet(uint8_t *ym) {
@@ -274,7 +289,14 @@ static void takeSet(uint8_t *ym) {
     }
 
     uint32_t gain = audible ? waveGain(r, ctrl) : 0;
-    if (filtered) gain = gain * filterGain(hz, cutoffHz) / GAIN_ONE;
+    if (filtered) {
+      bool darkNoise = (ctrl & CTRL_NOISE) &&
+                       (regs[0x18] & (MODE_LOWPASS | MODE_BANDPASS));
+      gain = gain *
+             (darkNoise ? filterNoiseGain(hz, cutoffHz)
+                        : filterGain(hz, cutoffHz)) /
+             GAIN_ONE;
+    }
     uint32_t amp = (voices[v].level >> 16) * master / 15u * gain / GAIN_ONE;
     ym[8 + v] = ymVolume[amp > 255 ? 255 : amp];
   }
