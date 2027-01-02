@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v1.5.0 (2027-01-02) - testing
+
+A list of a disk's programs, NEOS mice, and fixes for the picture.
 
 - The mouse works in Arkanoid and, with its button, in Arkanoid - Revenge of
   Doh. Besides a Commodore 1351 it can now be a NEOS mouse, and it is in the
