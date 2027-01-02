@@ -11,6 +11,8 @@
 - D in the disk menu lists the programs on a disk, to start one that is not
   the first, such as the game behind a title picture or one of several on a
   disk.
+- After a reset the screen says that the C64 is starting, instead of showing
+  coloured @ signs for two seconds.
 
 ## v1.4.1 (2026-12-28) - release
 

@@ -51,6 +51,23 @@ static void oneRasterLine(void) {
   }
 }
 
+// Text centred in a row of the screen at $0400. text: capitals, spaces and
+// signs, whose screen codes are ASCII's low six bits.
+static void writeScreenRow(int row, const char *text) {
+  size_t len = strlen(text);
+  uint8_t *dst = &cpu.RAM[0x0400 + row * 40 + (40 - len) / 2];
+  for (size_t i = 0; i < len; i++) dst[i] = text[i] & 0x3F;
+}
+
+// The KERNAL tests the RAM for two seconds after a reset before it clears
+// the screen. resetVic leaves it full of "@" in random colours.
+static void showResetText(void) {
+  memset(&cpu.RAM[0x0400], ' ', 1000);
+  memset(cpu.vic.COLORRAM, 14, sizeof(cpu.vic.COLORRAM));  // light blue
+  writeScreenRow(11, "C64 EMULATOR");
+  writeScreenRow(13, "STARTING...");
+}
+
 void c64_Init(void) {
   disableEventResponder();
   resetPLA();
@@ -59,6 +76,7 @@ void c64_Init(void) {
   c64mouse_reset();
   resetCia2();
   resetVic();
+  showResetText();
   cpu_reset();
 }
 
