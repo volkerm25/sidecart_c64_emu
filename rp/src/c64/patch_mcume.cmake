@@ -57,8 +57,15 @@
 # one at X 321 or more wrote past the end and replaced the row's characters
 # with sprite pixels: a band of garbage characters as tall as the sprite
 # across the screen (clouds drifting right in Pole Position II's bends).
-# Drawing now stops at the end of the buffer; at most the last 3 of the
-# 320 visible pixels of a sprite at the right edge are lost.
+# Drawing now stops at the end of the buffer; of an expanded multicolour
+# sprite, drawn 4 pixels at a time, up to the last 3 of the 320 visible
+# pixels are lost there.
+# Also in vic.cpp: graphics under sprites. Five display modes shifted the
+# character's bits on before they tested whether the pixel is foreground, so
+# a sprite behind the graphics, and the collision with them, went by the
+# pixel beside it: an item hidden in a block shone through (The Great Giana
+# Sisters). In the hires bitmap mode the lines with sprites were also one
+# pixel further left, with $D021 as their background colour.
 # Also in vic.cpp: the raster compare. pico64 compared only at the start
 # of a line, so an interrupt handler that set $D012 (or bit 8 in $D011) to
 # the line already running got its interrupt a frame late. A VIC raises it
@@ -263,13 +270,33 @@ mcume_replace(
     "    case 0x1A : //IRQ Mask\n      cpu.vic.R[address] = value & 0x0f;\n      break;"
     "    case 0x1A : //IRQ Mask\n      cpu.vic.R[address] = value & 0x0f;\n      if (cpu.vic.R[0x19] & cpu.vic.R[0x1a] & 0x0f) cpu.vic.R[0x19] |= 0x80;\n      else cpu.vic.R[0x19] &= 0x7f;\n      break;")
 
+# Graphics under sprites: shift after the pixel, not before.
+mcume_replace(
+    "for (unsigned i = 0; i < 4; i++) {\n          if (p >= pe) break;\n          int c = (chr >> 6) & 0x03;\n          chr = chr << 2;\n"
+    "for (unsigned i = 0; i < 4; i++, chr <<= 2) {\n          if (p >= pe) break;\n          int c = (chr >> 6) & 0x03;\n")
+mcume_replace(
+    "for (unsigned i = 0; i < 4; i++) {\n          if (p >= pe) break;\n\n          chr = chr << 2;\n"
+    "for (unsigned i = 0; i < 4; i++, chr <<= 2) {\n          if (p >= pe) break;\n")
+mcume_replace(
+    "for (unsigned i = 0; i < 4; i++) {\n        if (p >= pe) break;\n\n        chr = chr << 2;\n"
+    "for (unsigned i = 0; i < 4; i++, chr <<= 2) {\n        if (p >= pe) break;\n")
+mcume_replace(
+    "for (unsigned i = 0; i < m; i++) {\n\n        int sprite = *spl++;\n\n        chr = chr << 1;\n"
+    "for (unsigned i = 0; i < m; i++, chr <<= 1) {\n\n        int sprite = *spl++;\n\n")
+mcume_replace(
+    "for (unsigned i = 0; i < m; i++) {\n\n        int sprite = *spl;\n        *spl++ = 0;\n\n        chr = chr << 1;\n"
+    "for (unsigned i = 0; i < m; i++, chr <<= 1) {\n\n        int sprite = *spl;\n        *spl++ = 0;\n\n")
+mcume_replace(
+    "pixel = (chr & 0x80) ? fgcol :cpu.vic.B0C;"
+    "pixel = (chr & 0x80) ? fgcol : bgcol;")
+
 # Sprite pixels stop at the end of the line buffer.
 mcume_replace(
     "uint16_t * slp = &cpu.vic.spriteLine[x]; //Sprite-Line-Pointer"
-    "uint16_t * slp = &cpu.vic.spriteLine[x]; //Sprite-Line-Pointer\n          uint16_t * const slpEnd = &cpu.vic.spriteLine[SPRITE_MAX_X]; // lineMemChr follows")
+    "uint16_t * slp = &cpu.vic.spriteLine[x]; //Sprite-Line-Pointer\n          uint16_t * const slpEnd = &cpu.vic.spriteLine[SPRITE_MAX_X]; // lineMemChr follows\n          const int slpStep = ((cpu.vic.MMC & b) ? 2 : 1) * ((cpu.vic.MXE & b) ? 2 : 1);")
 mcume_replace(
     "for (unsigned cnt = 0; (spriteData > 0) && (cnt < 24); cnt++) {"
-    "for (unsigned cnt = 0; (spriteData > 0) && (cnt < 24) && (slp + 4 <= slpEnd); cnt++) {")
+    "for (unsigned cnt = 0; (spriteData > 0) && (cnt < 24) && (slp + slpStep <= slpEnd); cnt++) {")
 
 # Raster compare written to the current line: interrupt at once.
 mcume_replace(
@@ -300,13 +327,22 @@ mcume_replace(
     "#if 0\n  {\n    int t = MAXCYCLESSPRITES0_2 - cpu.vic.spriteCycles0_2;\n    if (t > 0) cpu_clock(t);\n    if (cpu.vic.spriteCycles0_2 > 0) cia_clockt(cpu.vic.spriteCycles0_2);\n  }\n#endif\n"
     "#if 1\n  {\n    int t = MAXCYCLESSPRITES0_2 - cpu.vic.spriteCycles0_2;\n    if (t > 0) cpu_clock(t);\n    else { extern int cpu_clockCarry; cpu_clockCarry += t; } // the VIC's cycles come off the 6510's\n    if (cpu.vic.spriteCycles0_2 > 0) cia_clockt(cpu.vic.spriteCycles0_2);\n  }\n#endif\n")
 
-# The 38-column border and XSCROLL take no cycles of their own.
+# XSCROLL: the pixels left of the first character show the background, black
+# in the modes whose 0 bits are black, and sprites. pico64 showed the border
+# colour there in 40 columns, which flickered beside a scrolling text whose
+# border had another colour (the intro of Arkanoid's FFG version). Neither
+# XSCROLL nor the 38-column border takes cycles of its own.
 mcume_replace(
-    "    if (!cpu.vic.CSEL) {\n      cpu_clock(1);\n      uint16_t sprite;\n"
-    "    if (!cpu.vic.CSEL) {\n      uint16_t sprite;\n")
+    "  if (xscroll > 0) {\n    uint16_t col = cpu.vic.colors[0];\n\n    if (!cpu.vic.CSEL) {\n      cpu_clock(1);\n      uint16_t sprite;\n      for (int i = 0; i < xscroll; i++) {\n        SPRITEORFIXEDCOLOR();\n      }\n    } else {\n      spl += xscroll;\n      for (unsigned i = 0; i < xscroll; i++) {\n        *p++ = col;\n      }\n\n    }\n  }\n"
+    "  mode = (cpu.vic.ECM << 2) | (cpu.vic.BMM << 1) | cpu.vic.MCM;\n  narrowLeft = !cpu.vic.CSEL;\n  if (xscroll > 0) {\n    uint16_t col = (mode == 2 || mode > 4) ? cpu.vic.palette[0] : cpu.vic.colors[1];\n    uint16_t sprite;\n    for (int i = 0; i < xscroll; i++) {\n      SPRITEORFIXEDCOLOR();\n    }\n  }\n")
 mcume_replace(
-    "  if (!cpu.vic.CSEL) {\n    cpu_clock(1);\n    uint16_t col = cpu.vic.colors[0];\n"
-    "  if (!cpu.vic.CSEL) {\n    uint16_t col = cpu.vic.colors[0];\n")
+    "  uint16_t xscroll;\n"
+    "  uint16_t xscroll;\n  bool narrowLeft;\n")
+# The VIC opens the left border at the start of the line, so CSEL counts as
+# it is there; only the right border goes by CSEL at the end.
+mcume_replace(
+    "  if (!cpu.vic.CSEL) {\n    cpu_clock(1);\n    uint16_t col = cpu.vic.colors[0];\n    p = &linebuffer[0]; // tft.getLineBuffer((r - FIRSTDISPLAYLINE));\n#if 0\n    // Sprites im Rand\n    uint16_t sprite;\n    uint16_t * spl;\n    spl = &cpu.vic.spriteLine[24 + xscroll];\n\n    SPRITEORFIXEDCOLOR()\n    SPRITEORFIXEDCOLOR()\n    SPRITEORFIXEDCOLOR()\n    SPRITEORFIXEDCOLOR()\n    SPRITEORFIXEDCOLOR()\n    SPRITEORFIXEDCOLOR()\n    SPRITEORFIXEDCOLOR() //7\n#else\n    //keine Sprites im Rand\n    *p++ = col; *p++ = col; *p++ = col; *p++ = col;\n    *p++ = col; *p++ = col; *p = col;\n\n#endif\n\n"
+    "  if (narrowLeft) {\n    for (int i = 0; i < 7; i++) linebuffer[i] = cpu.vic.colors[0];\n  }\n  if (!cpu.vic.CSEL) {\n    uint16_t col = cpu.vic.colors[0];\n")
 
 # Raster lines 40-279 drawn.
 mcume_replace(
@@ -374,7 +410,7 @@ mcume_replace(
     "    } else { \\\n      columnClock(x); \\\n    } \\\n  };\n\n// The sprites being shown, the columns of the display the 6510 runs in, and\n// the cycles kept for it until the sprites are read.\nstatic uint8_t spriteActive;\nstatic int cpuColumns = 40;\nstatic int heldCycles;\nstatic int keptCycles; // likewise, over the end of the line\n\n// One function, as BADLINE stands in every display mode and the core is in RAM.\nstatic void __attribute__((noinline)) columnClock(int x) {\n  if (x < cpuColumns) cpu_clock(1);\n  else heldCycles++;\n}\n\n#define SPRITEORFIXEDCOLOR")
 mcume_replace(
     "  mode = (cpu.vic.ECM << 2) | (cpu.vic.BMM << 1) | cpu.vic.MCM;\n\n  if ( !cpu.vic.idle)  {\n"
-    "  mode = (cpu.vic.ECM << 2) | (cpu.vic.BMM << 1) | cpu.vic.MCM;\n  cpuColumns = (spriteActive & 1) ? 35 : (spriteActive & 2) ? 37 : 40;\n\n  if ( !cpu.vic.idle)  {\n")
+    "  cpuColumns = (spriteActive & 1) ? 35 : (spriteActive & 2) ? 37 : 40;\n\n  if ( !cpu.vic.idle)  {\n")
 mcume_replace(
     "//Rechter Rand nach CSEL, im Textbereich\ncpu_clock(2);\n"
     "//Rechter Rand nach CSEL, im Textbereich\nif (cpuColumns < 40) heldCycles += 2;\nelse {\n  cpu_clock(2 + heldCycles);\n  heldCycles = 0;\n}\n")

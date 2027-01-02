@@ -13,6 +13,11 @@
   disk.
 - After a reset the screen says that the C64 is starting, instead of showing
   coloured @ signs for two seconds.
+- A smoothly scrolling text no longer has a flickering strip in the border's
+  colour at its left, and sprites reach the right edge of the picture
+  (Arkanoid's intro, FFG version).
+- Sprites behind the graphics are hidden where they should be: in The Great
+  Giana Sisters, items no longer show through the blocks that hold them.
 
 ## v1.4.1 (2026-12-28) - release
 
