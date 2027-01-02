@@ -5,6 +5,9 @@
 - The mouse works in Arkanoid and, with its button, in Arkanoid - Revenge of
   Doh. Besides a Commodore 1351 it can now be a NEOS mouse, and it is in the
   port the game reads, 1 or 2; the emulator finds out both by itself.
+- Choosing a disk in the disk menu while a cartridge is inserted removes the
+  cartridge and resets the C64; Return then starts the disk, Space leaves it
+  in the drive.
 
 ## v1.4.1 (2026-12-28) - release
 

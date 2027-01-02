@@ -458,9 +458,11 @@ extern "C" const char *c64host_insertCartridge(const char *name) {
 }
 
 // The cartridge's lines stay until the reset; until then its bank registers
-// do nothing.
+// do nothing. A copy of its "CBM80" in RAM would have the KERNAL start it
+// again instead of BASIC.
 extern "C" void c64host_removeCartridge(void) {
   c64cart_remove();
+  cpu.RAM[0x8004] = 0;
   resetRequested = RESET_PLAIN;
 }
 

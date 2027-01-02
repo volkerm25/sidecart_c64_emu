@@ -107,6 +107,7 @@ Press **F**: the C64 starts on the ST with its blue BASIC screen. Press
 | **Return** | Insert the disk and start it (reset, `LOAD"*",8,1`, `RUN`) |
 | **Space** | Insert the disk (the C64 keeps running: use it to change disks) |
 | **Return** or **Space** on a cartridge | Insert the cartridge and reset |
+| **Return** or **Space** on a disk, with a cartridge inserted | Remove the cartridge and reset, then start the disk (Return) or leave it in the drive (Space) |
 | **E** | Remove the cartridge and reset |
 | **R** | Reset the C64 |
 | **T** | Turbo on or off: the C64 runs faster |

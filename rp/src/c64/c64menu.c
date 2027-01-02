@@ -211,8 +211,13 @@ static void handleKey(const C64InputKey *key) {
       }
       if (insertSelected()) {
         // RETURN starts a game from the disk; SPACE changes disks, unless
-        // no game has a name yet (one typed LOAD by hand).
+        // no game has a name yet (one typed LOAD by hand). Either takes an
+        // inserted cartridge out, with a reset.
         bool run = key->scancode != SC_SPACE;
+        if (c64cart_insertedName() != NULL) {
+          c64host_removeCartridge();
+          gameName[0] = '\0';
+        }
         if (run || gameName[0] == '\0') {
           snprintf(gameName, sizeof(gameName), "%s",
                    names[selected - pageStart]);
