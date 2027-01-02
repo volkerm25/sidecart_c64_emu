@@ -106,6 +106,8 @@ SECTIONS
                        *pico64/cia1.cpp.o *c64/c64machine.cpp.o
                        *c64/c64host.cpp.o *c64/c64cia.cpp.o
                        *mcume/pla.cpp.o) .text*)
+        /* Code of those files that may run from flash (FROM_FLASH). */
+        *(.flash_text*)
         *(.fini)
         /* Pull all c'tors into .text */
         *crtbegin.o(.ctors)

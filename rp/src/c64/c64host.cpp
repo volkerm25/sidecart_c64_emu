@@ -36,6 +36,10 @@ extern "C" {
 #include "Teensy64.h"
 #include "c64.h"
 
+// The linker script puts this file's code into RAM, for core 1. These
+// functions are core 0's and rarely called: they stay in flash.
+#define FROM_FLASH __attribute__((noinline, section(".flash_text")))
+
 // Written by core 1 only, read by core 0.
 static volatile bool hostRunning = false;
 // For the dump: what core 1 last started waiting for (C64HOST_WHERE_*), and
@@ -349,7 +353,7 @@ void c64trace_nmi(uint16_t pc) { c64trace_event(3, pc, 0); }
 extern "C" uint8_t __uninitialized_data_start__[];
 extern "C" uint8_t __uninitialized_data_end__[];
 
-extern "C" bool c64host_writeDump(const char *path) {
+extern "C" FROM_FLASH bool c64host_writeDump(const char *path) {
   uint8_t header[DUMP_HEADER_SIZE];
   memset(header, 0, sizeof(header));
   c64host_setPaused(true);
@@ -440,7 +444,7 @@ extern "C" bool c64host_writeDump(const char *path) {
 // Core 1 executes the core from flash, which writing the cartridge to flash
 // takes away: stop core 1 between two raster lines, hold it in reset, and
 // start it afresh, which resets the C64. Its RAM serves as the buffer.
-extern "C" const char *c64host_insertCartridge(const char *name) {
+extern "C" FROM_FLASH const char *c64host_insertCartridge(const char *name) {
   c64host_setPaused(true);
   while (multicore_fifo_rvalid()) {
     tight_loop_contents();  // the converter takes the lines core 1 posted
@@ -511,7 +515,7 @@ static const char *pauseForState(void) {
   return NULL;
 }
 
-extern "C" const char *c64host_saveState(const char *path,
+extern "C" FROM_FLASH const char *c64host_saveState(const char *path,
                                          const C64HostStateNames *names) {
   StateHeader header;
   memset(&header, 0, sizeof(header));
@@ -558,7 +562,7 @@ static const char *openState(const char *path, FIL *file,
   return NULL;
 }
 
-extern "C" const char *c64host_readStateNames(const char *path,
+extern "C" FROM_FLASH const char *c64host_readStateNames(const char *path,
                                               C64HostStateNames *names) {
   FIL file;
   StateHeader header;
@@ -569,7 +573,7 @@ extern "C" const char *c64host_readStateNames(const char *path,
   return NULL;
 }
 
-extern "C" const char *c64host_loadState(const char *path) {
+extern "C" FROM_FLASH const char *c64host_loadState(const char *path) {
   FIL file;
   StateHeader header;
   const char *error = openState(path, &file, &header);
@@ -615,7 +619,7 @@ extern "C" void c64host_stop(void) {
   hostRunning = false;
 }
 
-extern "C" void c64host_getStats(C64HostStats *stats) {
+extern "C" FROM_FLASH void c64host_getStats(C64HostStats *stats) {
   stats->running = hostRunning;
   stats->frames = frameCount;
   stats->lastWindowUs = lastWindowUs;
