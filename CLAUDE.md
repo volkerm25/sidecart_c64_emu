@@ -53,7 +53,7 @@ Build flow (orchestrated by `build.sh`). Every script stops at the first failing
 - VASM/`stcmd` errors like `the input device is not a TTY` mean `stcmd` was invoked without a PTY. `target/atarist/build.sh` already exports `STCMD_NO_TTY=1` for every `stcmd` call it makes; you only need to export it yourself if invoking `stcmd` directly from a non-TTY context (CI, sub-shells, build wrappers). Without it `stcmd` fails. The build scripts stop on that; a `stcmd make` run by hand that fails leaves the previous `BOOT.BIN` in place, and an RP build from it displays garbage on the ST because `target_firmware.h` is stale.
 
 ### CI / release
-- `.github/workflows/build.yml` builds `pico_w` on every pull request: release and debug, each with `APP_DOWNLOAD_HTTPS` 0 and 1, so the profile the default build leaves out cannot stop compiling unnoticed.
+- `.github/workflows/build.yml` builds `pico_w` on every pull request, as a release over HTTP only. The template's debug and `APP_DOWNLOAD_HTTPS=1` builds are left out: with the emulator in them, neither fits into RAM.
 - `.github/workflows/release.yml` triggers on `v*` tags: builds, attaches UF2 + JSON to the GitHub Release, uploads to `s3://atarist.sidecartridge.com/`.
 - `make tag` tags HEAD with the contents of `version.txt` and pushes the tag (which triggers release). **In this template repo, don't tag** — a change lands as a `version.txt` bump plus a `CHANGELOG.md` entry; tagging/releasing is the repo owner's call. Apps generated from the template do tag.
 - `upload_s3.sh <file>` is a manual one-off uploader; needs `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`.
