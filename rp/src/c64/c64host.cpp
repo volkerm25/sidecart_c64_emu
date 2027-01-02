@@ -51,7 +51,8 @@ static uint32_t windowStartUs = 0;
 static uint32_t videoUs = 0;  // hand-over time in the current window
 static uint32_t busyUs = 0;   // emulating time in the current window
 static uint32_t frameStartUs = 0;
-static uint32_t nextFrameUs = 0;  // when the next frame may start
+volatile uint32_t c64host_nextFrameUs = 0;
+volatile uint32_t c64host_frameUs = C64HOST_FRAME_US;
 static volatile bool turbo = false;
 
 // Where core 1's time goes (C64_PROFILE builds): the 6510 (cpu_clock,
@@ -124,7 +125,7 @@ extern "C" void emu_DrawLine16(unsigned short *VBuf, int width, int height,
 }
 
 // Called by the VIC at the end of every frame: measure, then wait until the
-// frame's 19,950 us are up (in turbo half of them). A core that falls more
+// frame's time is up (c64host_frameUs; in turbo half of 19,950 us). A core that falls more
 // than a frame behind starts afresh instead of racing to catch up.
 extern "C" void emu_DrawVsync(void) {
   if (!frameHidden()) {
@@ -162,12 +163,12 @@ extern "C" void emu_DrawVsync(void) {
     c64cia_cycles = 0;
   }
 
-  nextFrameUs += turbo ? C64HOST_FRAME_US / 2 : C64HOST_FRAME_US;
-  if ((int32_t)(nextFrameUs - now) < -(int32_t)C64HOST_FRAME_US) {
-    nextFrameUs = now;
+  c64host_nextFrameUs += turbo ? C64HOST_FRAME_US / 2 : c64host_frameUs;
+  if ((int32_t)(c64host_nextFrameUs - now) < -(int32_t)C64HOST_FRAME_US) {
+    c64host_nextFrameUs = now;
   }
   core1Where = C64HOST_WHERE_PACING;
-  while ((int32_t)(nextFrameUs - time_us_32()) > 0) {
+  while ((int32_t)(c64host_nextFrameUs - time_us_32()) > 0) {
     tight_loop_contents();
   }
   frameStartUs = time_us_32();
@@ -249,7 +250,7 @@ static void core1Main(void) {
   resetC64();
   windowStartUs = time_us_32();
   frameStartUs = windowStartUs;
-  nextFrameUs = windowStartUs;
+  c64host_nextFrameUs = windowStartUs;
   hostRunning = true;
   while (true) {
     core1Where = C64HOST_WHERE_EMULATING;
@@ -264,8 +265,8 @@ static void core1Main(void) {
       }
       pausedNow = false;
       // Start pacing afresh instead of racing to catch up.
-      nextFrameUs = time_us_32();
-      frameStartUs = nextFrameUs;
+      c64host_nextFrameUs = time_us_32();
+      frameStartUs = c64host_nextFrameUs;
     }
     if (resetRequested != RESET_NONE) {
       int request = resetRequested;

@@ -22,6 +22,12 @@ extern "C" {
 // A PAL C64 frame: 312 lines of 63 cycles at 985,248 Hz = 19,950 us.
 #define C64HOST_FRAME_US 19950
 
+// When core 1 starts its next frame (time_us_32), and the time it gives a
+// frame: C64HOST_FRAME_US, unless core 0 follows the ST's picture with it
+// (emul.c). Not used in turbo.
+extern volatile uint32_t c64host_nextFrameUs;
+extern volatile uint32_t c64host_frameUs;
+
 typedef struct {
   bool running;            // core 1 has been started
   uint32_t frames;         // frames emulated since the start

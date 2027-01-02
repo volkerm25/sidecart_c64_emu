@@ -91,6 +91,10 @@
 // answered (CMD_ST_HELLO). No payload.
 #define CHANDLER_ST_HELLO ((CHANDLER_APP_FRAMEWORK << 8) | 0x01)
 
+// A single sample between two commands: the ST's picture has just changed
+// (ST_FRAME_MARK in userfw.s). No command, and not answered.
+#define CHANDLER_ST_FRAME_MARK 0x5AA4
+
 // Maximum number of command callbacks that may be registered with
 // chandler_addCB. Pick a small bound so a buggy app cannot leak
 // unbounded malloc() allocations through repeated registration.
@@ -140,6 +144,12 @@ bool chandler_consumeStBoot(void);
  * whatever shows them can wait for this instead of reading them on a timer.
  */
 bool chandler_consumeSharedVarSet(void);
+
+/**
+ * @brief True once after each CHANDLER_ST_FRAME_MARK; *us is then when it
+ * was seen (time_us_32).
+ */
+bool chandler_consumeStFrame(uint32_t *us);
 
 #if defined(_DEBUG) && (_DEBUG != 0)
 /**

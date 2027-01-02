@@ -32,6 +32,12 @@
 ; before the vertical blank. At 60 Hz the border stays and the viewer copies
 ; lines VIDEO_FIRST_60 to VIDEO_FIRST_60+199, the display area.
 ;
+; At 50 Hz the viewer tells the RP when it starts on a picture, with one
+; read in ROM3 after the VBL, outside any command. The RP times the C64's
+; frames by it, so that it does not write a line while the viewer is near
+; it. Running freely, the two rates drift apart, and the place where the
+; picture changes from one frame to the next wandered over the screen.
+;
 ; Keyboard and joystick: the viewer takes over the ACIA interrupt ($118)
 ; with a handler that keeps one bit per scancode. For its first second the
 ; handler passes the interrupt on to TOS: the key that started the viewer
@@ -75,6 +81,11 @@ OVS_WAIT_LOOPS		equ 320		; about 12 lines, then give up
 ST_PAD_LINES		equ 8		; blank lines below the 240
 VIDEO_FIRST_60		equ 11		; the first line shown at 60 Hz
 SHIFTER_LINES		equ 200		; lines the Shifter displays by itself
+
+; CHANDLER_ST_FRAME_MARK in rp/src/include/chandler.h, as an address: the
+; senders' base is $8000 into ROM3 and their offsets are signed.
+ST_FRAME_MARK		equ $5aa4
+ST_FRAME_MARK_ADDR	equ ROMCMD_START_ADDR+$8000+ST_FRAME_MARK
 
 ; Cartridge window layout, must match rp/src/c64/c64video.h.
 VIDEO_LINES		equ 240
@@ -367,6 +378,10 @@ userfw:
 	move.l	ST_SCREENS(a4,d0.w), d0
 	bsr	set_screen
 	bsr	wait_vbl
+	tst.w	ST_SOURCE(a4)		; 0 = 50 Hz (see .lines_set)
+	bne.s	.no_mark
+	tst.b	ST_FRAME_MARK_ADDR	; the RP times the C64's frames by this
+.no_mark:
 	lea	VIDEO_PALETTE_ADDR, a0
 	movem.l	(a0), d0-d7
 	movem.l	d0-d7, PALETTE_REGS.w

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- At 50 Hz the C64's frames follow the ST's picture. A scrolling screen no
+  longer shows a tear across its width that wanders up every few seconds
+  (the title of The Great Giana Sisters).
+
 ## v1.5.0 (2027-01-02) - testing
 
 A list of a disk's programs, NEOS mice, and fixes for the picture.

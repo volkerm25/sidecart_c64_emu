@@ -22,6 +22,9 @@ static bool stPresent = false;
 static bool stBootPending = false;
 // A CHANDLER_SET_SHARED_VAR not yet consumed by the app.
 static bool sharedVarSetPending = false;
+// A CHANDLER_ST_FRAME_MARK not yet consumed by the app, and when it came.
+static bool stFramePending = false;
+static uint32_t stFrameUs;
 
 static uint32_t incrementalCmdCount = 0;
 
@@ -186,6 +189,13 @@ bool chandler_consumeSharedVarSet(void) {
   return set;
 }
 
+bool chandler_consumeStFrame(uint32_t *us) {
+  bool seen = stFramePending;
+  stFramePending = false;
+  *us = stFrameUs;
+  return seen;
+}
+
 #if defined(_DEBUG) && (_DEBUG != 0)
 // Debug-only entry point for tools/dev/swd.py: queue a protocol command as if
 // the ST had sent it, so the next chandler_loop() dispatches it normally.
@@ -219,6 +229,14 @@ static inline void __not_in_flash_func(handle_protocol_checksum_error)(
 
 static inline void __not_in_flash_func(chandler_consume_rom3_sample)(
     uint16_t sample) {
+  uint16_t addr_lsb = (uint16_t)(sample ^ CHANDLER_ADDRESS_HIGH_BIT);
+  // Inside a command the same value is data.
+  if (addr_lsb == CHANDLER_ST_FRAME_MARK &&
+      tprotocol_nextTPstep == HEADER_DETECTION) {
+    stFrameUs = time_us_32();
+    stFramePending = true;
+    return;
+  }
   if (chandlerAwaitingFirstSample) {
     chandlerAwaitingFirstSample = false;
     chandlerFrameInFlight = true;
@@ -226,7 +244,6 @@ static inline void __not_in_flash_func(chandler_consume_rom3_sample)(
     chandlerQuietUs += quiet;
     if (quiet > chandlerMaxQuietUs) chandlerMaxQuietUs = quiet;
   }
-  uint16_t addr_lsb = (uint16_t)(sample ^ CHANDLER_ADDRESS_HIGH_BIT);
 
   tprotocol_parse(addr_lsb, handle_protocol_command,
                   handle_protocol_checksum_error);

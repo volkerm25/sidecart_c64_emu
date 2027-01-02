@@ -239,7 +239,7 @@ Umgesetzt 2026-12-05 (Commit `98c4b2e`) nach dem Vorbild des 800XL-Emulators (`.
 | **R7** | **D64 ohne echte 1541:** Fastloader, Drive-Code und Kopierschutz laufen nicht | sicher | mittel–hoch | KERNAL-Laufwerk D1–D3. Kompatibilitätsliste führen. „Fixed“/gecrackte Versionen empfehlen |
 | **R8** | Trap-Kollisionen: Programme mit eigenem KERNAL-Ersatz/Patches oder KERNAL ausgeblendet ($01) | mittel | niedrig | Traps nur aktiv, wenn der KERNAL eingeblendet ist. Sonst normales (scheiterndes) IEC-Verhalten = „Device not present“ |
 | **R9** | Commodore-ROMs nicht verteilbar | hoch | mittel | Erledigt 2026-11-18: ROMs von SD (`/c64/roms`), ins Flash kopiert; MCUMEs `roms.cpp` wird nicht mehr gelinkt (siehe Phase 6). Freie ROMs (MEGA65 OpenROMs) als Rückfall nicht umgesetzt |
-| **R10** | Pacing C64 50,12 Hz vs. ST 50 Hz (PAL) / 60 Hz (NTSC) → Doppel- oder Ausfall-Frames | mittel | niedrig | RP pacet selbst, der ST holt immer den neuesten Frame |
+| **R10** | Pacing C64 50,12 Hz vs. ST 50 Hz (PAL) / 60 Hz (NTSC) → Doppel- oder Ausfall-Frames | mittel | niedrig | Bei 50 Hz folgt der RP dem ST: Der ST meldet jeden Kopierbeginn mit einem ROM3-Lesezugriff, das nächste C64-Bild beginnt rund 13 ms danach (`emul_followStPicture`). Frei laufend wanderte alle paar Sekunden ein Versatz durchs Bild. Bei 60 Hz pacet der RP selbst |
 | **R11** | SID→YM klingt zu schwach | mittel | niedrig | Früh mit typischen Tunes testen. ADSR-Modell und Update-Rate nachbessern |
 | **R12** | Debugging schwer, Hatari kennt das MD nicht | hoch | mittel | Host-Build (Emulator, C2P, D64, SID→YM komplett am PC testbar). UART/picoprobe |
 | **R13** | ST-Codelimit (`userfw.s` ≤ 6 KB) | niedrig | mittel | Schlanker Assembler. Bei Bedarf Code aus `APP_FREE` ins ST-RAM nachladen |

@@ -216,6 +216,40 @@ overlayTimesRow(const C64HostStats *st, char *row, size_t size) {
 }
 #endif
 
+// The ST copies the picture from the top once it has changed screens, and the
+// C64's next frame is written over it meanwhile. Started this long after the
+// ST, the new frame's lines stay behind the ST's copy, and ahead of its next
+// one.
+#define ST_TO_FRAME_US 13000
+#define ST_PICTURE_US 20000           // about: 19,979 or 20,005 by its crystal
+#define ST_FOLLOW_MAX_US 150          // at most, a frame: 0.75 % of the speed
+#define ST_MARK_TIMEOUT_US 200000
+
+// Keep the C64's frames at that distance from the ST's pictures, by making
+// them a little shorter or longer. Without the ST's marks (60 Hz, or the
+// viewer not running) the C64 has its own rate.
+static void __noinline emul_followStPicture(void) {
+  static uint32_t lastMarkUs;
+  uint32_t markUs;
+  if (!chandler_consumeStFrame(&markUs)) {
+    if (time_us_32() - lastMarkUs > ST_MARK_TIMEOUT_US) {
+      c64host_frameUs = C64HOST_FRAME_US;
+    }
+    return;
+  }
+  lastMarkUs = markUs;
+  // How much too late the next frame starts, from half a picture too early
+  // to half a picture too late.
+  int32_t late = (int32_t)(c64host_nextFrameUs - markUs) - ST_TO_FRAME_US;
+  late %= ST_PICTURE_US;
+  if (late > ST_PICTURE_US / 2) late -= ST_PICTURE_US;
+  if (late < -ST_PICTURE_US / 2) late += ST_PICTURE_US;
+  int32_t step = late / 8;
+  if (step > ST_FOLLOW_MAX_US) step = ST_FOLLOW_MAX_US;
+  if (step < -ST_FOLLOW_MAX_US) step = -ST_FOLLOW_MAX_US;
+  c64host_frameUs = (uint32_t)(C64HOST_FRAME_US - step);
+}
+
 static void emul_updateOverlay(void) {
   static bool shown = false;
   static absolute_time_t next;
@@ -926,6 +960,7 @@ void emul_start() {
     // A LOAD from drive 8 waits on core 1 until this serves it.
     c64drive_poll();
     c64menu_poll();
+    emul_followStPicture();
     emul_serviceRequests();
     emul_updateOverlay();
     if (chandler_consumeStBoot()) {
