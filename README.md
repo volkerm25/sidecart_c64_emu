@@ -106,6 +106,7 @@ Press **F**: the C64 starts on the ST with its blue BASIC screen. Press
 | Cursor left / right | Page |
 | **Return** | Insert the disk and start it (reset, `LOAD"*",8,1`, `RUN`) |
 | **Space** | Insert the disk (the C64 keeps running: use it to change disks) |
+| **D** | List the programs on the chosen disk; Return there starts one, Esc goes back to the disks |
 | **Return** or **Space** on a cartridge | Insert the cartridge and reset |
 | **Return** or **Space** on a disk, with a cartridge inserted | Remove the cartridge and reset, then start the disk (Return) or leave it in the drive (Space) |
 | **E** | Remove the cartridge and reset |
@@ -113,6 +114,10 @@ Press **F**: the C64 starts on the ST with its blue BASIC screen. Press
 | **T** | Turbo on or off: the C64 runs faster |
 | **Q** | Leave the C64 and return to the desktop |
 | **F10** or **Esc** | Close the menu |
+
+Return on a disk starts its first program. If that is not the game (a
+title picture, say, or a disk with several games), choose the game with
+**D**.
 
 The C64 pauses while the menu is open. Inserting a cartridge takes a few
 seconds the first time (it is written to flash); the same file is quick
@@ -172,8 +177,9 @@ moment, and **Ctrl+F9** puts the game back there, also after the ST and
 the cartridge were switched off. Each game has one saved state, which the
 next Shift+F9 replaces, in `/c64/states` on the SD card, named after the
 disk or cartridge the game was started from with the disk menu (Return on
-a disk, or a cartridge). Loading puts back the disk that was in drive 8,
-so a game on several disks continues on the right one. A state saved with
+a disk, or a cartridge); a program chosen with D has a state of its own.
+Loading puts back the disk that was in drive 8, so a game on several disks
+continues on the right one. A state saved with
 a cartridge loads only with that cartridge inserted. A line at the top of
 the picture says what happened.
 

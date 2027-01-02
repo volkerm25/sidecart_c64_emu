@@ -23,6 +23,7 @@
 #include "pico/stdlib.h"
 
 #define SECTOR_SIZE 256
+#define MAX_DIR_SECTORS 40  // a D81's directory track: a loop guard
 #define MAX_CHAIN 3200  // more sectors than any image holds: a loop guard
 
 // Where the formats differ. Directory entries and file chains are the same.
@@ -43,6 +44,9 @@ static bool mounted;
 static const Format *format;
 static unsigned imageTracks;
 static char mountedName[64];
+// The program the next LOAD gets if it is LOAD"*"; track 0: none chosen.
+static uint8_t chosenTrack;
+static uint8_t chosenSector;
 static uint8_t sector[SECTOR_SIZE];
 static unsigned loadCount;
 static int lastLoadResult;
@@ -197,11 +201,8 @@ int c64drive_listIndex(const char *name) {
   return search.index;
 }
 
-bool c64drive_mount(const char *name) {
-  if (mounted) {
-    f_close(&image);
-    mounted = false;
-  }
+// Open an image as the one readSector reads.
+static bool openImage(const char *name) {
   char path[300];
   snprintf(path, sizeof(path), "%s/%s", C64DRIVE_FOLDER, name);
   if (f_open(&image, path, FA_READ) != FR_OK) return false;
@@ -225,6 +226,16 @@ bool c64drive_mount(const char *name) {
       f_close(&image);
       return false;
   }
+  return true;
+}
+
+bool c64drive_mount(const char *name) {
+  if (mounted) {
+    f_close(&image);
+    mounted = false;
+  }
+  chosenTrack = 0;
+  if (!openImage(name)) return false;
   snprintf(mountedName, sizeof(mountedName), "%s", name);
   mounted = true;
   return true;
@@ -371,6 +382,84 @@ static int loadDirectory(uint32_t addr, uint16_t *end) {
 }
 
 // ---------------------------------------------------------------------------
+// The programs on a disk, for the menu
+// ---------------------------------------------------------------------------
+
+// Called for each program with its directory entry; false ends the walk.
+typedef bool (*ProgramVisit)(int index, const uint8_t *entry, void *context);
+
+static int forEachProgram(ProgramVisit visit, void *context) {
+  int count = 0;
+  unsigned track = format->dirTrack;
+  unsigned sectorNo = format->dirSector;
+  for (int guard = 0; track != 0 && guard < MAX_DIR_SECTORS; guard++) {
+    if (!readSector(track, sectorNo)) return guard == 0 ? -1 : count;
+    for (int entry = 0; entry < 8; entry++) {
+      const uint8_t *e = &sector[entry * 32];
+      if ((e[2] & 0x87) != 0x82 || e[3] == 0) continue;  // closed PRG files
+      if (!visit(count++, e, context)) return count;
+    }
+    track = sector[0];
+    sectorNo = sector[1];
+  }
+  return count;
+}
+
+typedef struct {
+  int start;
+  char *lines;
+  int lineSize;
+  int max;
+} ProgramPage;
+
+static bool copyProgram(int index, const uint8_t *entry, void *context) {
+  const ProgramPage *page = context;
+  int row = index - page->start;
+  if (row < 0 || row >= page->max) return true;
+  char name[17];
+  int len = 0;
+  while (len < 16 && entry[5 + len] != 0xA0) {
+    uint8_t c = entry[5 + len];
+    if (c >= 0xC1 && c <= 0xDA) c &= 0x7F;  // shifted letters
+    name[len++] = (c >= 0x20 && c <= 0x5D) ? (char)c : '.';
+  }
+  name[len] = '\0';
+  snprintf(page->lines + row * page->lineSize, (size_t)page->lineSize,
+           "%-16s  %5u blocks", name, entry[30] | (entry[31] << 8));
+  return true;
+}
+
+int c64drive_listPrograms(const char *imageName, int start, char *lines,
+                          int lineSize, int max) {
+  FIL mountedImage = image;
+  const Format *mountedFormat = format;
+  unsigned mountedTracks = imageTracks;
+  int count = -1;
+  if (openImage(imageName)) {
+    ProgramPage page = {start, lines, lineSize, max};
+    count = forEachProgram(copyProgram, &page);
+    f_close(&image);
+  }
+  image = mountedImage;
+  format = mountedFormat;
+  imageTracks = mountedTracks;
+  return count;
+}
+
+static bool takeProgram(int index, const uint8_t *entry, void *context) {
+  if (index != *(const int *)context) return true;
+  chosenTrack = entry[3];
+  chosenSector = entry[4];
+  return false;
+}
+
+bool c64drive_chooseProgram(int index) {
+  chosenTrack = 0;
+  if (mounted) forEachProgram(takeProgram, &index);
+  return chosenTrack != 0;
+}
+
+// ---------------------------------------------------------------------------
 // LOAD "name"
 // ---------------------------------------------------------------------------
 
@@ -415,7 +504,12 @@ static int loadFile(const uint8_t *pattern, int patternLen, int sa,
                     uint8_t *status) {
   uint8_t track;
   uint8_t sectorNo;
-  if (!findFile(pattern, patternLen, &track, &sectorNo)) {
+  uint8_t chosen = chosenTrack;
+  chosenTrack = 0;  // for this LOAD only
+  if (chosen != 0 && patternLen == 1 && pattern[0] == '*') {
+    track = chosen;
+    sectorNo = chosenSector;
+  } else if (!findFile(pattern, patternLen, &track, &sectorNo)) {
     return C64DRIVE_ERR_FILE_NOT_FOUND;
   }
   uint32_t addr = 0;

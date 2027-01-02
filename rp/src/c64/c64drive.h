@@ -53,6 +53,19 @@ int c64drive_listIndex(const char *name);
 // size is not a D64's or a D81's.
 bool c64drive_mount(const char *name);
 
+// Core 0: the programs (PRG files) on C64DRIVE_FOLDER/imageName, which need
+// not be mounted, in directory order. Copies lines of text for entries
+// start .. start + max - 1, name and blocks, into lines (max entries of
+// lineSize bytes). Returns how many there are, or -1 if the image cannot be
+// read.
+int c64drive_listPrograms(const char *imageName, int start, char *lines,
+                          int lineSize, int max);
+
+// Core 0: the next LOAD, if it is LOAD"*", gets the index-th program of the mounted image
+// (c64drive_listPrograms's order) instead of the first file. False if there
+// is none.
+bool c64drive_chooseProgram(int index);
+
 // The mounted image's file name, or NULL.
 const char *c64drive_mountedName(void);
 

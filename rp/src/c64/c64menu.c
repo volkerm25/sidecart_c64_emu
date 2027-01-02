@@ -31,6 +31,7 @@ static_assert(C64MENU_WINDOW_END_OFFSET <= CHANDLER_FRAMEBUFFER_OFFSET,
 
 // ST scancodes the menu uses.
 #define SC_ESC 0x01
+#define SC_D 0x20
 #define SC_E 0x12
 #define SC_Q 0x10
 #define SC_R 0x13
@@ -57,6 +58,10 @@ static int selected;   // index of the chosen image
 static int pageStart;  // index of the first image on the page
 static char names[LIST_ROWS][NAME_SIZE];
 static char message[COLS + 1];
+// The disk whose programs the list shows instead of the folder's files, or
+// ""; and that disk's index, to go back to.
+static char programDisk[NAME_SIZE];
+static int programDiskIndex;
 static uint16_t quitCount;
 // The file the running game was started from, "" for none.
 static char gameName[C64HOST_NAME_SIZE];
@@ -80,7 +85,12 @@ const char *c64menu_takeStatus(void) {
 
 static void loadPage(int start) {
   memset(names, 0, sizeof(names));
-  imageCount = c64drive_listImages(start, &names[0][0], NAME_SIZE, LIST_ROWS);
+  if (programDisk[0] != '\0') {
+    imageCount = c64drive_listPrograms(programDisk, start, &names[0][0],
+                                       NAME_SIZE, LIST_ROWS);
+  } else {
+    imageCount = c64drive_listImages(start, &names[0][0], NAME_SIZE, LIST_ROWS);
+  }
   pageStart = start;
 }
 
@@ -100,9 +110,17 @@ static void render(void) {
            COLS - 13 - heapLen, c64host_isTurbo() ? " turbo" : "", heapText);
   const char *cartridge = c64cart_insertedName();
   snprintf(text[1], COLS + 1, "Drive 8: %.31s", disk ? disk : "empty");
-  snprintf(text[2], COLS + 1, "Cartridge: %.29s", cartridge ? cartridge : "none");
+  if (programDisk[0] != '\0') {
+    snprintf(text[2], COLS + 1, "Programs on %.28s", programDisk);
+  } else {
+    snprintf(text[2], COLS + 1, "Cartridge: %.29s",
+             cartridge ? cartridge : "none");
+  }
   if (imageCount == 0) {
-    snprintf(text[LIST_FIRST_ROW], COLS + 1, " No disks or cartridges in " C64DRIVE_FOLDER);
+    snprintf(text[LIST_FIRST_ROW], COLS + 1, "%s",
+             programDisk[0] != '\0'
+                 ? " No programs on this disk"
+                 : " No disks or cartridges in " C64DRIVE_FOLDER);
   }
   for (int i = 0; i < LIST_ROWS && pageStart + i < imageCount; i++) {
     snprintf(text[LIST_FIRST_ROW + i], COLS + 1, " %.38s", names[i]);
@@ -112,8 +130,10 @@ static void render(void) {
              pageStart / LIST_ROWS + 1, (imageCount + LIST_ROWS - 1) / LIST_ROWS);
   }
   snprintf(text[22], COLS + 1, "%s", message);
-  snprintf(text[23], COLS + 1, "RETURN insert+run  SPACE insert  R reset");
-  snprintf(text[24], COLS + 1, "E eject  T turbo  Q quit  F10/Esc back");
+  snprintf(text[23], COLS + 1, "%s",
+           programDisk[0] != '\0' ? "RETURN insert+run  Esc back to the disks"
+                                  : "RETURN insert+run  SPACE insert  D list");
+  snprintf(text[24], COLS + 1, "E eject R reset T turbo Q quit F10 back");
   for (int i = 0; i < ROWS; i++) rows[i] = text[i];
   int invertRow = (imageCount > 0) ? LIST_FIRST_ROW + (selected - pageStart) : -1;
   c64video_setText(rows, ROWS, invertRow);
@@ -126,6 +146,7 @@ static void openMenu(void) {
   message[0] = '\0';
   // Start on the mounted image, if it is in the folder.
   const char *disk = c64drive_mountedName();
+  programDisk[0] = '\0';
   int index = (disk != NULL) ? c64drive_listIndex(disk) : -1;
   selected = (index > 0) ? index : 0;
   loadPage(selected / LIST_ROWS * LIST_ROWS);
@@ -147,6 +168,13 @@ static void choose(int index) {
   selected = index;
   int start = selected / LIST_ROWS * LIST_ROWS;
   if (start != pageStart) loadPage(start);
+}
+
+// Back from a disk's programs to the folder's files.
+static void closePrograms(void) {
+  programDisk[0] = '\0';
+  selected = programDiskIndex;
+  loadPage(selected / LIST_ROWS * LIST_ROWS);
 }
 
 static bool insertSelected(void) {
@@ -185,7 +213,59 @@ static bool insertCartridge(void) {
   return true;
 }
 
+// Show the programs on the chosen disk.
+static void openPrograms(void) {
+  if (imageCount == 0) return;
+  if (selectedIsCartridge()) {
+    snprintf(message, sizeof(message), "Not a disk");
+    return;
+  }
+  message[0] = '\0';
+  snprintf(programDisk, sizeof(programDisk), "%s", names[selected - pageStart]);
+  programDiskIndex = selected;
+  selected = 0;
+  loadPage(0);
+  if (imageCount < 0) {
+    snprintf(message, sizeof(message), "Cannot read %.28s", programDisk);
+    closePrograms();
+  }
+}
+
+// A disk and a cartridge exclude each other: starting or inserting the one
+// takes the other out, with a reset.
+static void removeCartridge(void) {
+  if (c64cart_insertedName() == NULL) return;
+  c64host_removeCartridge();
+  gameName[0] = '\0';
+}
+
+// Insert the disk whose programs are shown and start the chosen one.
+static bool startProgram(void) {
+  if (imageCount == 0) return false;
+  if (!c64drive_mount(programDisk) || !c64drive_chooseProgram(selected)) {
+    snprintf(message, sizeof(message), "Cannot read %.28s", programDisk);
+    return false;
+  }
+  removeCartridge();
+  // The first program is the one RETURN on the disk starts. The others get
+  // saved states of their own: the game's name is their file's.
+  if (selected == 0) {
+    snprintf(gameName, sizeof(gameName), "%s", programDisk);
+  } else {
+    snprintf(gameName, sizeof(gameName), "%.44s-%.16s", programDisk,
+             names[selected - pageStart]);
+    for (char *c = gameName; *c != '\0'; c++) {
+      if (strchr("\"*/:<>?\\|", *c) != NULL) *c = '_';
+    }
+    size_t len = strlen(gameName);  // the name is padded in the list
+    while (len > 0 && gameName[len - 1] == ' ') gameName[--len] = '\0';
+  }
+  c64host_requestReset(true);
+  return true;
+}
+
 static void handleKey(const C64InputKey *key) {
+  message[0] = '\0';  // it was about the key before
   switch (key->scancode) {
     case SC_UP:
       choose(selected - 1);
@@ -202,6 +282,14 @@ static void handleKey(const C64InputKey *key) {
     case SC_RETURN:
     case SC_ENTER:
     case SC_SPACE:
+      if (programDisk[0] != '\0') {
+        if (key->scancode == SC_SPACE) return;
+        if (startProgram()) {
+          closeMenu();
+          return;
+        }
+        break;
+      }
       if (selectedIsCartridge()) {
         if (insertCartridge()) {
           closeMenu();
@@ -214,10 +302,7 @@ static void handleKey(const C64InputKey *key) {
         // no game has a name yet (one typed LOAD by hand). Either takes an
         // inserted cartridge out, with a reset.
         bool run = key->scancode != SC_SPACE;
-        if (c64cart_insertedName() != NULL) {
-          c64host_removeCartridge();
-          gameName[0] = '\0';
-        }
+        removeCartridge();
         if (run || gameName[0] == '\0') {
           snprintf(gameName, sizeof(gameName), "%s",
                    names[selected - pageStart]);
@@ -226,6 +311,10 @@ static void handleKey(const C64InputKey *key) {
         closeMenu();
         return;
       }
+      break;
+    case SC_D:
+      if (programDisk[0] != '\0') return;
+      openPrograms();
       break;
     case SC_E:
       if (c64cart_insertedName() == NULL) return;
@@ -247,8 +336,15 @@ static void handleKey(const C64InputKey *key) {
       WINDOW_WORDS(C64MENU_QUIT_OFFSET)[0] = quitCount;
       closeMenu();
       return;
-    case SC_F10:
     case SC_ESC:
+      if (programDisk[0] != '\0') {
+        message[0] = '\0';
+        closePrograms();
+        break;
+      }
+      closeMenu();
+      return;
+    case SC_F10:
       closeMenu();
       return;
     default:

@@ -8,6 +8,9 @@
 - Choosing a disk in the disk menu while a cartridge is inserted removes the
   cartridge and resets the C64; Return then starts the disk, Space leaves it
   in the drive.
+- D in the disk menu lists the programs on a disk, to start one that is not
+  the first, such as the game behind a title picture or one of several on a
+  disk.
 
 ## v1.4.1 (2026-12-28) - release
 

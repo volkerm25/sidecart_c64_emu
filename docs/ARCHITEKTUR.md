@@ -332,6 +332,7 @@ Phase 1 entscheidet über Go oder No-Go. Ab Phase 2 endet jede Phase mit einem s
 
 **CRT-Module (Steckmodule), bestätigt 2026-11-18:** einfache Module und größere bis ~80 KB laufen; EasyFlash wird wie vorgesehen mit „CRT type 32 not supported“ abgewiesen.
 - `rp/src/c64/c64cart.c`. CRT-Dateien stehen im F10-Menü neben den Disks. RETURN oder Leertaste stecken ein und setzen zurück, E zieht ab (mit Reset). Wer bei eingestecktem Modul eine Disk wählt, zieht es ebenfalls ab: RETURN startet danach die Disk, die Leertaste legt sie nur ein. Zeile 2 des Menüs zeigt das Modul.
+- D zeigt die Programme der gewählten Disk (`c64drive_listPrograms`, ohne sie einzulegen). RETURN startet eines davon: Die Disk kommt ins Laufwerk, und das nächste `LOAD"*"` bekommt einmalig dieses Programm statt der ersten Datei (`c64drive_chooseProgram`). Ab dem zweiten Programm hat jedes einen eigenen Spielstand.
 - Typen: 0 (8K, 16K, Ultimax), Ocean (5), Fun Play (7), Super Games (8), C64 Game System / System 3 (15), Dinamic (17), Magic Desk (19), EasyFlash (32).
 - Speicher (seit 2026-11-22): Der Modulbereich beginnt am ersten 4-KB-Sektor nach dem Code (`__c64cart_data_start`) und reicht bis zum Deskriptor-Sektor bei 0x10119000; die ROMs liegen bei 0x1011A000 bis zum Ende des App-Bereichs (1152 KB).
   - Release-Build: Code ~288 KB, frei für Module ~824 KB. Debug-Build: Code ~363 KB, entsprechend weniger. `make deploy` baut deshalb Release.
